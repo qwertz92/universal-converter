@@ -257,3 +257,47 @@ describe('§13.2 parser — whitespace robustness', () => {
 		if (!r.ok) expect(r.error.kind).toBe('empty_input');
 	});
 });
+
+describe('precision and thousands separators', () => {
+	it.each([
+		['1.12345 kWh to MJ', '1.12345'],
+		['1,23456 kWh to MJ', '1.23456'],
+		['-0,83501 kg', '-0.83501'],
+		['1.000.000 Wh', '1000000'],
+		['1 234,56789 kg', '1234.56789'],
+		['1,234.56789 kg', '1234.56789'],
+		['1.234,56789 kg', '1234.56789'],
+		['1234,567 kg', '1234.567'],
+		['-0,835 kg', '-0.835']
+	])('reads all digits of %s', (query, expected) => {
+		const parsed = converter.parse(query);
+		expect(parsed.ok && parsed.query.value).toBe(expected);
+	});
+
+	it('keeps the thousands interpretation and note when an exponent is present', () => {
+		const parsed = converter.parse('1,000e3 kWh');
+		expect(parsed.ok && parsed.query.value).toBe('1000e3');
+		expect(parsed.ok && parsed.query.notes).toContainEqual(
+			expect.stringContaining('thousands separator')
+		);
+	});
+
+	it('includes the ambiguity note for duration as well as the main amount', () => {
+		const parsed = converter.parse('5 kW for 1,000 h to kWh');
+		expect(parsed.ok && parsed.query.time?.value).toBe('1000');
+		expect(parsed.ok && parsed.query.notes).toContainEqual(
+			expect.stringContaining('duration: read "1,000" as 1000')
+		);
+	});
+
+	it.each(['1,2,3 kWh', '1.2.3 kWh', '1.23,456 kWh'])('rejects malformed %s', (query) => {
+		const parsed = converter.parse(query);
+		expect(parsed.ok).toBe(false);
+	});
+});
+
+describe('zero as a leading group', () => {
+	it.each(['0.123.456', '-0,123,456', '0.123,456'])('refuses malformed grouping in %s', (value) => {
+		expect(converter.parse(`${value} kWh`).ok).toBe(false);
+	});
+});

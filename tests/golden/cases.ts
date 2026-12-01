@@ -496,9 +496,8 @@ export const GOLDEN_CASES: GoldenCase[] = [
 	// data/fuels.json HAS an "electricity" fuel entry (category "electricity").
 	// "1 kWh electricity" parses against the real catalog: energy converts
 	// exactly (1 kWh = 3.6 MJ, an SI identity), while emissions is
-	// context_required (no region/year given) and surfaces both illustrative
-	// examples wired via emission_factor_ids — UK 2025 CO2e (uk-desnz-ghg-2025)
-	// and EU-27 2023 CO2 (eea-electricity-intensity). See
+	// context_required (no region/year given) and lists illustrative examples
+	// wired via emission_factor_ids, including UK 2025 CO2e and EU-27 2023 CO2e. See
 	// tests/golden/data-gaps.test.ts for the fuller documented probe (including
 	// the region+year-supplied path) against the real data.
 	// ---------------------------------------------------------------- *
@@ -508,10 +507,8 @@ export const GOLDEN_CASES: GoldenCase[] = [
 		derivation:
 			'Energy: 1 kWh = 3.6 MJ exactly (SI definitional identity, no fuel context needed). ' +
 			'Emissions: data/fuels.json "electricity" fuel has no density/heating-value (pure grid ' +
-			'commodity) and its emission_factor_ids reference two region+year-tagged illustrative ' +
-			'factors (electricity-uk-2025-co2e, electricity-eu27-2023-co2) — with no region/year ' +
-			'supplied, the engine returns context_required (missing region+year) and surfaces both ' +
-			'as illustrative_examples rather than guessing a default grid.',
+			'commodity). With no region or year supplied, the engine returns context_required ' +
+			'(missing region+year) and surfaces the cited grid factors as illustrative_examples.',
 		checks: [
 			{
 				category: 'energy',

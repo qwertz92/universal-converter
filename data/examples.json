@@ -143,7 +143,7 @@
 			"input": "1 kWh electricity",
 			"label": "1 kWh electricity",
 			"category": "fuel",
-			"notes": "Electricity → energy (exact SI conversions) plus emissions marked context_required (no single global grid CO2e factor; pick a region/year). Illustrative UK 2025 and EU-27 2023 examples are shown, clearly labeled as non-default (rulebook §C.6)."
+			"notes": "Electricity → energy (exact SI conversions) plus emissions marked context_required (no single global grid CO2e factor; pick a region/year). Available grid factors are listed as illustrative examples until a region and year are chosen (rulebook §C.6)."
 		},
 		{
 			"id": "ex-kwh-to-mj",

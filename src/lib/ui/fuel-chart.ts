@@ -6,9 +6,7 @@
  * once, as "1 kg of the fuel", and the chart takes two of the rows that comes
  * back: the energy in kWh on the net (LHV) basis, and the kg of CO₂e. A CO₂e
  * per kWh figure is the second divided by the first. One kilogram is the
- * common ground because every fuel in the catalog can be taken to a mass,
- * while "1 kWh of diesel" cannot carry a per-litre emission factor in the
- * engine today (see docs/BUGS.md).
+ * common ground for comparing the fuels' mass-based heating values.
  *
  * A fuel the engine cannot answer is listed with the reason, never plotted as
  * 0 — and CO₂ is never offered as CO₂e. The three guards below keep the

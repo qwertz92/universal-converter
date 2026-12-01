@@ -54,7 +54,9 @@ export function resultSetToCsv(rs: ConversionResultSet): string {
 					csvField(r.exactness),
 					csvField(r.basis ?? ''),
 					csvField(r.source_refs.join(' ')),
-					csvField(r.value === null ? (r.explanation ?? '') : '')
+					csvField(
+						r.value === null || (r.category === 'emissions' && r.basis) ? (r.explanation ?? '') : ''
+					)
 				].join(',')
 			);
 		}

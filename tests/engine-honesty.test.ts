@@ -297,3 +297,15 @@ describe('every heating-value figure names its basis on the row itself', () => {
 		expect(rows('1 kWh').every((r) => r.basis === undefined)).toBe(true);
 	});
 });
+
+describe('uncertainty bounds enclose the estimated value', () => {
+	it('orders the bounds after multiplication by a negative fuel amount', () => {
+		const row = rows('-1 kg lignite to kWh').find((r) => r.is_target);
+		expect(row?.range).toEqual({ low: '-6', high: '-1.52' });
+	});
+
+	it('preserves the outward rounding and significant figures when converting a target range', () => {
+		const row = rows('1 kg lignite to MWh').find((r) => r.is_target);
+		expect(row?.range).toEqual({ low: '0.00152', high: '0.006' });
+	});
+});

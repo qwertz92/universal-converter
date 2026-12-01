@@ -107,15 +107,15 @@
 		},
 		{
 			"id": "eea-electricity-intensity",
-			"title": "Greenhouse gas emission intensity of electricity generation in Europe",
+			"title": "Greenhouse gas emission intensity of electricity generation in Europe — Figure 1, EU level",
 			"publisher": "European Environment Agency (EEA)",
-			"url": "https://www.eea.europa.eu/en/analysis/indicators/greenhouse-gas-emission-intensity-of-1",
-			"retrieved_at": "2026-07-04",
-			"publication_year": 2024,
-			"license": "EEA content generally reusable with attribution (standard EU-institution practice); not explicitly re-verified on this page in the research pass.",
+			"url": "https://www.eea.europa.eu/en/analysis/indicators/greenhouse-gas-emission-intensity-of-1/greenhouse-gas-emission-intensity-1",
+			"retrieved_at": "2026-12-01",
+			"publication_year": 2026,
+			"license": "CC BY 4.0, European Environment Agency (https://www.eea.europa.eu/en/legal-notice).",
 			"type": "international-organization",
-			"reliability": "Medium — good EU-aggregate cross-check for electricity carbon intensity. EU-27 2023 value 242 gCO2/kWh (down from 292 in 2022). The exact 2024 figure was not extractable from the fetched page; the 2023 figure is used with an explicit year caveat.",
-			"notes": "Used only for the illustrative, region+year-labeled EU electricity example — never as a default factor."
+			"reliability": "Official EEA annual EU-27 aggregate using the EEA greenhouse gas inventory and Eurostat energy balances. The EEA identifies 2025 as an early estimate.",
+			"notes": "Figure 1 reports greenhouse gas emissions in gCO2e per gross kWh generated for the EU27 2020 geography. The archived CSV is in data/provenance. The project transcribes the four annual observations for 2022–2025 and reports the estimate status for 2025."
 		},
 		{
 			"id": "epa-egrid-2023",

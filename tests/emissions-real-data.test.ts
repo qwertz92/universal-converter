@@ -187,3 +187,26 @@ describe('§13.4 CO2 never derived from CO2e or vice versa (assert absence, not 
 		expect(rows.every((r) => r.value === null)).toBe(true);
 	});
 });
+
+describe('energy input reaches factors expressed per fuel volume', () => {
+	it.each([
+		['diesel', 42.839, 832.361, 2.57082 * 1000],
+		['natural gas', 45.745, 0.802, 2.06672]
+	])('100 kWh %s answers kg CO2e using LHV and density', (fuel, mjPerKg, kgPerM3, kgCo2ePerM3) => {
+		const row = emissionResults(`100 kWh ${fuel} to kg CO2e`).find((r) => r.is_target);
+		expect(Number(row?.raw)).toBeCloseTo((100 * 3.6 * kgCo2ePerM3) / (mjPerKg * kgPerM3), 9);
+		expect(row?.assumptions.map((a) => a.kind)).toEqual(
+			expect.arrayContaining(['heating_value_basis', 'density'])
+		);
+	});
+
+	it('also gives the derived volume in the requested unit', () => {
+		const result = converter.convertText('100 kWh diesel to US gal');
+		if ('error' in result) throw new Error(result.error.message);
+		const target = result.groups.flatMap((g) => g.results).find((r) => r.is_target);
+		expect(Number(target?.raw)).toBeCloseTo((100 * 3.6) / 42.839 / 832.361 / 0.003785411784, 9);
+		expect(target?.assumptions.map((a) => a.kind)).toEqual(
+			expect.arrayContaining(['heating_value_basis', 'density'])
+		);
+	});
+});

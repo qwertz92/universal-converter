@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createConverter } from '#lib/conversion/engine.js';
 import { testBundle } from './fixtures/fuel-bundle';
+import { resultSetToCsv } from '#lib/ui/export.js';
 import type { ConversionResult } from '#lib/conversion/types.js';
 
 const converter = createConverter(testBundle());
@@ -67,5 +68,45 @@ describe('fuel with no emission factor → not available (spec §8.5, §17.24)',
 		const emissions = results('1 kg test hydrogen').filter((r) => r.category === 'emissions');
 		// Exactly one emissions entry: the exact zero-combustion line.
 		expect(emissions.filter((r) => r.value !== null)).toHaveLength(1);
+	});
+});
+
+describe('heating-value basis of an energy-based emissions factor', () => {
+	it('distinguishes the energy input basis from the energy basis on the factor', () => {
+		const bundle = testBundle();
+		const energyFactor = createConverter({
+			...bundle,
+			fuels: bundle.fuels.map((f) =>
+				f.id === 'test-diesel' ? { ...f, emission_factor_ids: ['test-energy-factor'] } : f
+			),
+			emissionFactors: [
+				{
+					id: 'test-energy-factor',
+					fuel_id: 'test-diesel',
+					pollutant: 'CO2',
+					metric: 'mass_per_energy',
+					value: '100',
+					unit: 'kg_co2_per_gj',
+					basis: 'lhv',
+					scope: 'direct_combustion',
+					source_id: 'test-fixture'
+				}
+			]
+		});
+		// 77 MJ HHV ÷ 38.5 MJ/L = 2 L. 2 L × 36 MJ/L = 72 MJ LHV.
+		const out = energyFactor.convertText('77 MJ test diesel to kg CO2', {
+			basis: 'hhv'
+		});
+		if ('error' in out) throw new Error(out.error.message);
+		const answer = out.groups.flatMap((group) => group.results).find((row) => row.is_target);
+		expect(answer?.raw).toBe('7.2');
+		expect(answer?.basis).toBe('hhv');
+		expect(answer?.explanation).toContain('input basis: HHV/GCV');
+		expect(answer?.explanation).toContain('factor basis: LHV/NCV');
+		const row = resultSetToCsv(out)
+			.split('\r\n')
+			.find((line) => line.startsWith('Emissions,kg CO2,'));
+		expect(row).toContain('input basis: HHV/GCV');
+		expect(row).toContain('factor basis: LHV/NCV');
 	});
 });

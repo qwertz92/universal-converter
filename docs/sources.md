@@ -38,9 +38,8 @@ data file in this project:
   the data file — the UI shows "not available" — rather than filled with an
   invented or interpolated figure (spec §8.5).
 - **`retrieved_at` discipline.** Every source's data was retrieved via a
-  fetch dated in `docs/research-notes.md` (2026-07-04 for the current
-  catalog); if a source is refreshed later, `retrieved_at` is updated so
-  staleness is visible rather than implied to be current.
+  fetch dated in `docs/research-notes.md`. When the project refreshes a source,
+  it updates `retrieved_at` to record the date of the latest check.
 
 ---
 
@@ -77,6 +76,12 @@ Public domain as US federal government works — freely reusable with no
 attribution requirement, though this project cites them by name and URL for
 transparency regardless.
 
+### European Environment Agency (EEA)
+
+© European Environment Agency. [Figure 1, EU-level electricity generation intensity](https://www.eea.europa.eu/en/analysis/indicators/greenhouse-gas-emission-intensity-of-1/greenhouse-gas-emission-intensity-1) is available under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) per the [EEA legal notice](https://www.eea.europa.eu/en/legal-notice), checked 2026-12-01.
+
+The [archived original CSV](../data/provenance/eea-electricity-intensity-figure-1-2026-12-01.csv) is the 972-byte [EEA Figure 1 download](https://www.eea.europa.eu/en/analysis/indicators/greenhouse-gas-emission-intensity-of-1/greenhouse-gas-emission-intensity-1/@@download/file) retrieved on 2026-12-01. It is unchanged, with SHA-256 `709d7bb29aaf497063be2094a49494e5c20a1969a2cd1592f56b743582277b0e`. The converter transcribes the four annual observations for 2022–2025 under **Greenhouse gas (GHG) emission intensity (gCO2e/kWh)**. It displays the early estimate for 2025 with the source's caveat.
+
 ---
 
 ## Source register
@@ -92,7 +97,7 @@ transparency regardless.
 | **H2Tools (Hydrogen Tools)** (`h2tools`) | Pacific Northwest National Laboratory for US DOE Hydrogen Safety Panel | US DOE-funded public resource; treat as citable with attribution | Hydrogen physical properties (cross-check): LHV 119.96 MJ/kg (33.3 kWh/kg), HHV ~141.86–141.88 MJ/kg (39.4 kWh/kg) as originally cited, gas/liquid density | High by reputation and cross-source consistency; our own confidence is **medium** because the primary page blocked automated fetch (HTTP 403) during research — figures are cross-verified via independent secondary sources citing DOE/NIST data. The shipped HHV value uses the NIST WebBook-traceable figure instead (see `nist-webbook` below); h2tools remains a cross-check, not the primary citation for that number. Flagged for a manual re-check before being treated as fully first-hand. |
 | **NIST Chemistry WebBook** (`nist-webbook`) | National Institute of Standards and Technology (NIST), US Dept. of Commerce | US federal government work — public domain | **Primary source for the shipped hydrogen heating values**: LHV 119.96 MJ/kg, **HHV 141.79 MJ/kg** (≈ 39.4 kWh/kg), derived from the 25 °C heat-of-combustion/formation enthalpies (285.83 kJ/mol); also hydrogen density (gas 0.08988 kg/m³, liquid 70.85 kg/m³) via NIST's "Thermophysical Properties of Hydrogen" | Very high — the authoritative US thermochemical reference. Used in place of h2tools for the HHV figure specifically because it gives a NIST-printed value; cross-checked against DOE GREET/ORNL (~142.18 MJ/kg, noted as a range, not averaged). |
 | **Universal Converter — Conversion Rules** (`spec-conversion-rules`) | Universal Converter project (internal) | Internal project document | Normative rulebook reference for the project's own chosen conventions (IT calorie/BTU, toe/tce/boe, therm, Julian year) — cited as a `source_ref` alongside the real external source on the affected units, never as the sole citation | Not an external authority — records that a value follows a documented project convention. Kept alongside the corresponding external source (`nist-sp811` / `iea-unit-conventions`). |
-| **EEA electricity emission intensity** (`eea-electricity-intensity`) | European Environment Agency | Generally reusable EU-institution content with attribution (standard practice, not individually re-confirmed) | Illustrative EU-27 electricity grid intensity example (2023: 242 gCO2/kWh), always region+year labeled, never a default | Medium — good EU-aggregate cross-check; the fetched page's 2024 figure was not extractable at full precision, so the 2023 figure is used with an explicit "not yet updated to 2024" caveat |
+| **EEA electricity emission intensity** (`eea-electricity-intensity`) | European Environment Agency | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), with attribution | EU-27 annual gross electricity generation intensity in gCO2e/kWh, 2022–2025 | Official EU-27 aggregate using the EEA greenhouse gas inventory and Eurostat energy balances. 2025 is an early estimate. [Figure 1](https://www.eea.europa.eu/en/analysis/indicators/greenhouse-gas-emission-intensity-of-1/greenhouse-gas-emission-intensity-1) |
 | **SEAI Conversion & Emission Factors** | Sustainable Energy Authority of Ireland | Irish public-sector data; exact license terms not yet confirmed | *Consulted during research, not currently cited in data.* Potential EU-country cross-check, not yet mined into the data files and not present in `data/sources.json` | Medium-high; verify the license page before bulk reuse if it is added later |
 | **Engineering ToolBox** | Private commercial site | Not a licensed dataset | *Consulted during research, not currently cited in data.* Plausibility cross-check only during research — never a primary citation for any shipped value, and not present in `data/sources.json` | Low-medium as a primary source; fine for sanity-checking order of magnitude, per project rules (spec §6.1/§12) |
 | **UCUM**, **QUDT** | Regenstrief Institute / QUDT.org | Open specifications | *Consulted during research, not currently cited in data.* Reference vocabularies used for unit id/alias/ontology design — not numeric-factor sources, not present in `data/sources.json` | N/A — design references only |

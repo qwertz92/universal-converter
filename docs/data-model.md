@@ -324,27 +324,23 @@ no density in that source); coal has no density (sold by mass).
 | ethanol | biofuel | Y | Y | Y | — | Y | Y | DESNZ 2025 |
 | biodiesel | biofuel | Y | Y | Y | — | Y | Y | DESNZ 2025 |
 | biogas | biofuel | Y | Y | Y | — | Y | Y | DESNZ 2025 |
-| electricity | electricity | — | — | — | †EU-27 only | †UK only | — | DESNZ 2025 (UK) / EEA (EU-27), illustrative only |
+| electricity | electricity | — | — | — | †US | †UK, EU-27, US | — | DESNZ, EEA, EPA eGRID |
 
 `*` Hydrogen combustion CO2 = 0 is an **exact physical fact** (no carbon), emitted
 by the engine directly, not via an emission-factor row. Upstream (grey/blue/green)
 emissions are out of scope for v0.1 and deliberately **not** implied as zero.
 
-`†` Electricity has no density/heating-value fields (a pure grid commodity, not
-a combustible material) and no default emissions figure. Its three shipped
-factors (`electricity-uk-2025-co2e`, `electricity-eu27-2023-co2`,
-`electricity-eu27-2022-co2`) are **illustrative region+year examples only**,
-each `region_year_specific` — never a default. With no region/year supplied,
-the engine returns `context_required` (missing `region`+`year`) and surfaces
-all of them as `illustrative_examples` rather than guessing a grid mix (spec
-§13.4/§9.6). With a matching region+year (0.2 picker), the engine multiplies
-the input energy through the chosen factor.
+`†` Electricity has no density or heating value. With no region and year,
+the engine returns `context_required` (missing `region` and `year`) and
+lists the available grid factors as `illustrative_examples`. With a matching
+region and year, it multiplies the input by the cited factor for that grid
+and reports the resulting CO2 or CO2e mass as `region_year_specific`.
 
-**Factor totals:** 46 emission factors — **17 CO2**, **24 CO2e**, **5 biogenic
-CO2** (wood-logs, wood-pellets, ethanol, biodiesel, biogas) — including 3
-illustrative electricity-intensity factors (UK 2025 0.177 kgCO2e/kWh; EU-27
-2023 242 gCO2/kWh; EU-27 2022 292 gCO2/kWh), each explicitly region + year
-tagged.
+**Factor totals:** 50 emission factors: 16 CO2, 29 CO2e and 5 biogenic CO2
+(wood logs, wood pellets, ethanol, biodiesel and biogas). The seven electricity
+factors cover UK 2025 (CO2e), EU-27 2022–2025 (CO2e, with 2025 an early EEA
+estimate), and US 2023 (CO2 and CO2e). See [source provenance](sources.md#european-environment-agency-eea)
+for the EEA original data.
 
 ### Gaps deliberately left open (v0.1)
 

@@ -349,10 +349,10 @@ export interface ConversionResult {
 	/** Optional low/high display range for estimates (rulebook §C.7 rule 2). */
 	range?: { low: string; high: string };
 	/**
-	 * The heating-value basis a fuel-energy figure is on (rulebook §C.1). Set on
-	 * every row computed from a calorific value — and on the row saying a basis
-	 * is missing — so two figures for the same quantity can be told apart
-	 * without opening the assumptions. Absent on rows that have no basis.
+	 * The heating-value basis used to derive this result, or the requested basis
+	 * on a row explaining a data gap. For emissions this is the input energy
+	 * basis if it determined the fuel amount, otherwise the basis of an energy
+	 * factor if one was used. The explanation names both when applicable.
 	 */
 	basis?: HeatingBasis;
 	assumptions: Assumption[];

@@ -45,7 +45,7 @@ import type { FuelRegistry } from '#lib/fuels/registry.js';
 /** Leading number: optional sign, digits with `.` or `,` decimal (leading-dot
  *  decimals like ".5" allowed), optional exponent. */
 const NUMBER_RE =
-	/^([+-]?(?:\d{1,3}(?:[.,\s]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?|[.,]\d+)(?:[eE][+-]?\d+)?)/;
+	/^([+-]?(?:\d{1,3}(?:\s\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)*|[.,]\d+)(?:[eE][+-]?\d+)?)/;
 
 /** Hard input-length guard (a query is a value + a unit + maybe a fuel). */
 const MAX_INPUT_LENGTH = 200;
@@ -370,6 +370,7 @@ export function parseQuery(text: string, units: UnitRegistry, fuels: FuelRegistr
 			}
 			words = duration.rest;
 			time = duration.time;
+			if (duration.note) notes.push(`duration: ${duration.note}`);
 			continue;
 		}
 		if (targetUnitId === undefined) {
@@ -777,13 +778,13 @@ function peelPrice(
 function peelDuration(
 	words: string[],
 	units: UnitRegistry
-): { rest: string[]; time: Quantity } | { error: ParseError } | undefined {
+): { rest: string[]; time: Quantity; note?: string } | { error: ParseError } | undefined {
 	for (let i = words.length - 2; i >= 0; i--) {
 		if (!DURATION_WORDS.has(words[i].toLowerCase())) continue;
 		const parsed = parseDuration(words.slice(i + 1), units);
 		if (!parsed) continue;
 		if ('error' in parsed) return parsed;
-		return { rest: words.slice(0, i), time: parsed.time };
+		return { rest: words.slice(0, i), time: parsed.time, note: parsed.note };
 	}
 	return undefined;
 }
@@ -797,11 +798,12 @@ function peelDuration(
 function parseDuration(
 	tail: string[],
 	units: UnitRegistry
-): { time: Quantity } | { error: ParseError } | undefined {
+): { time: Quantity; note?: string } | { error: ParseError } | undefined {
 	if (tail.length === 0) return undefined;
 	let text = tail.join(' ').trim();
 	let value = '1';
 	let rawValue = '1';
+	let note: string | undefined;
 
 	if (DURATION_ARTICLES.has(tail[0].toLowerCase())) {
 		text = tail.slice(1).join(' ').trim();
@@ -809,7 +811,9 @@ function parseDuration(
 		const numMatch = text.match(NUMBER_RE);
 		if (numMatch) {
 			rawValue = numMatch[1];
-			value = normalizeNumberWithWarning(rawValue).value;
+			const normalized = normalizeNumberWithWarning(rawValue);
+			value = normalized.value;
+			note = normalized.warning;
 			text = text.slice(numMatch[0].length).trim();
 		}
 	}
@@ -832,7 +836,7 @@ function parseDuration(
 		};
 	}
 
-	return { time: { value, unit_id: match.unit.id, dimension: 'time' } };
+	return { time: { value, unit_id: match.unit.id, dimension: 'time' }, note };
 }
 
 /* ------------------------------------------------------------------ *
@@ -955,34 +959,18 @@ function outOfScope(token: string): { label: string; note: string } | undefined 
 }
 
 /**
- * Normalise a numeric literal to a plain decimal string.
- * Handles comma decimals ("1,5" → "1.5") and thousands separators
- * ("1,000" / "1.000" / "1 000" → "1000") heuristically:
- *  - if the token has BOTH a comma and a dot, the LAST one is the decimal sep;
- *  - a LONE comma (no dot) is read as a DECIMAL separator when either:
- *      (a) the integer part is "0" (e.g. "0,835" → 0.835 — a European decimal
- *          density/quantity, never a thousands group with a "0" leading part), or
- *      (b) the digits after the comma are NOT exactly 3 (e.g. "1,5" → 1.5,
- *          "12,25" → 12.25 — a genuine 3-digit thousands group is the only
- *          shape we'd ever read as thousands);
- *  - MULTIPLE comma groups forming a valid thousands pattern (leading group
- *    <=3 digits, every following group exactly 3 digits) are read as
- *    thousands (e.g. "1,000,000" → 1000000);
- *  - the single remaining genuinely AMBIGUOUS shape — one comma, exactly 3
- *    trailing digits, and a nonzero integer part (e.g. "1,500") — keeps the
- *    THOUSANDS reading (matches common EN formatting), but see
- *    `normalizeNumberWithWarning`, which attaches a parser note flagging the
- *    interpretation so the caller can surface it (rulebook: no silent guesses).
+ * Normalise English and German decimal/thousands separators and preserve an
+ * optional exponent. When either interpretation is valid, comma means
+ * thousands and dot means decimal, and the parser displays the alternative.
  */
 export function normalizeNumber(raw: string): string {
 	return normalizeNumberWithWarning(raw).value;
 }
 
-/** Like `normalizeNumber`, but also returns a warning note for the one
- *  genuinely ambiguous shape (single comma, exactly 3 trailing digits,
- *  nonzero integer part) where we keep the thousands-separator reading. */
+/** The parsed number and an interpretation note when a single separator
+ *  could mark either the decimal point or a thousands group. */
 export interface NormalizedNumber {
-	/** The number in a form Decimal can read: sign, digits, at most one dot. */
+	/** The normalised number, or the original compact spelling when grouping is invalid. */
 	value: string;
 	/**
 	 * Present only where the raw text was genuinely ambiguous between a decimal
@@ -993,79 +981,47 @@ export interface NormalizedNumber {
 }
 
 export function normalizeNumberWithWarning(raw: string): NormalizedNumber {
-	let s = raw.replace(/\s+/g, '');
-	// ".5" / ",5" → "0.5" / "0,5" so downstream logic always sees an integer part.
-	s = s.replace(/^([+-]?)([.,])/, '$10$2');
-	const hasComma = s.includes(',');
-	const hasDot = s.includes('.');
+	const compact = raw.replace(/\s+/g, '');
+	const exponent = compact.match(/[eE][+-]?\d+$/)?.[0] ?? '';
+	const mantissa = compact
+		.slice(0, compact.length - exponent.length)
+		.replace(/^([+-]?)([.,])/, '$10$2');
+	const separators = mantissa.match(/[.,]/g) ?? [];
 
-	if (hasComma && hasDot) {
-		// The last separator is the decimal one; the other groups thousands.
-		if (s.lastIndexOf(',') > s.lastIndexOf('.')) {
-			s = s.replace(/\./g, '').replace(',', '.');
-		} else {
-			s = s.replace(/,/g, '');
+	// With several separators, use the conventional English or German grouping
+	// only when every thousands group has exactly three digits.
+	if (separators.length > 1) {
+		if (/^[+-]?0+[.,]/.test(mantissa)) return { value: compact };
+		if (/^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(mantissa)) {
+			return { value: mantissa.replace(/,/g, '') + exponent };
 		}
-		return { value: s };
+		if (/^[+-]?\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(mantissa)) {
+			return { value: mantissa.replace(/\./g, '').replace(',', '.') + exponent };
+		}
+		return { value: compact };
 	}
 
-	if (hasComma) {
-		const parts = s.split(',');
-		const trailingGroups = parts.slice(1);
-		const leadingOk = parts[0].length >= 1 && parts[0].length <= 3;
-		const allTrailingAreThreeDigits = trailingGroups.every((p) => p.length === 3);
+	const [separator] = separators;
+	if (!separator) return { value: compact };
+	const [integer, fraction] = mantissa.split(separator);
+	const decimal = `${integer}.${fraction}${exponent}`;
+	const canBeGrouped =
+		/^[+-]?\d{1,3}$/.test(integer) && !/^[+-]?0+$/.test(integer) && fraction.length === 3;
+	if (!canBeGrouped) return { value: decimal };
 
-		if (parts.length > 2) {
-			// Multiple comma groups: only a valid thousands pattern is accepted
-			// ("1,000,000"); anything else is left for downstream validation.
-			if (leadingOk && allTrailingAreThreeDigits) {
-				return { value: parts.join('') };
-			}
-			return { value: s.replace(/,/g, '') };
-		}
-
-		// Single comma.
-		const integerPart = parts[0];
-		const fraction = parts[1] ?? '';
-		const integerIsZero = /^0+$/.test(integerPart);
-
-		if (integerIsZero) {
-			// "0,835" -> 0.835: never a thousands group with a zero leading part.
-			return { value: `${integerPart}.${fraction}` };
-		}
-		if (fraction.length !== 3) {
-			// "1,5" -> 1.5, "12,25" -> 12.25: only an exact 3-digit trailing group
-			// is even a candidate for a thousands separator.
-			return { value: `${integerPart}.${fraction}` };
-		}
-		// Genuinely ambiguous: one comma, exactly 3 trailing digits, nonzero
-		// integer part (e.g. "1,500"). Keep the thousands reading (common EN
-		// formatting), but flag it — never guess silently.
+	const grouped = `${integer}${fraction}${exponent}`;
+	// Keep the site's convention for the ambiguous single-separator spelling,
+	// including when the same mantissa is written in scientific notation.
+	if (separator === ',') {
 		return {
-			value: `${integerPart}${fraction}`,
-			warning: `read "${raw}" as ${integerPart}${fraction} (thousands separator); write "${integerPart}.${fraction}" if you meant the decimal ${integerPart}.${fraction}`
+			value: grouped,
+			warning: `read "${raw}" as ${grouped} (thousands separator); write "${decimal}" if you meant the decimal ${decimal}`
 		};
 	}
-
-	// A lone DOT with exactly three trailing digits is the mirror image of the
-	// comma case above: "1.500" is 1.5 to an English reader and 1500 to a German
-	// one. The decimal reading is kept (it is what a dot means in this tool's
-	// output), but the ambiguity is stated — it was silent, and silently reading
-	// a German "1.500 kWh" as 1.5 is a 1000x error in the owner's own locale
-	// while the comma form got a warning.
-	if (hasDot && !hasComma) {
-		const parts = s.split('.');
-		if (parts.length === 2 && parts[1].length === 3 && !/^0+$/.test(parts[0])) {
-			return {
-				value: s,
-				warning: `read "${raw}" as the decimal ${parts[0]}.${parts[1]}; write "${parts[0]}${parts[1]}" if you meant ${parts[0]}${parts[1]}`
-			};
-		}
-	}
-
-	// Lone dots are otherwise already valid decimals; multiple dots as thousands
-	// are rare and left to fail validation downstream rather than guessed wrongly.
-	return { value: s };
+	return {
+		value: decimal,
+		warning: `read "${raw}" as the decimal ${decimal}; write "${grouped}" if you meant ${grouped}`
+	};
 }
 
 function aliasNote(

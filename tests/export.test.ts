@@ -74,3 +74,20 @@ describe('exportFilename', () => {
 		expect(exportFilename(rs, 'json')).toMatch(/^universal-converter-/);
 	});
 });
+
+describe('emissions from a fuel energy input', () => {
+	it.each(['lhv', 'hhv'] as const)('exports the %s input basis in JSON and CSV', (basis) => {
+		const rs = getConverter().convertText('100 kWh diesel to kg CO2e', {
+			basis
+		});
+		if ('error' in rs) throw new Error(rs.error.message);
+		const targets = rs.groups.flatMap((group) => group.results).filter((row) => row.is_target);
+		expect(targets).toHaveLength(1);
+		expect(targets[0].basis).toBe(basis);
+		expect(resultSetToJson(rs)).toContain(`"basis": "${basis}"`);
+		const row = resultSetToCsv(rs)
+			.split('\r\n')
+			.find((line) => line.startsWith('Emissions,kg CO2e,'));
+		expect(row).toContain(`,region_year_specific,${basis},uk-desnz-ghg-2025,`);
+	});
+});

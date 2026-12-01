@@ -85,6 +85,7 @@ Biogenic CO2 figures cross-checked against IPCC stoichiometry (e.g. ethanol 1.50
 ### Guard checks (probed directly)
 - `5 kW` → `context_required missing:["time"]`, no auto-energy. ✓
 - `1 kWh electricity` → energy exact + emissions `context_required missing:["region","year"]` + 2 illustrative examples (UK 2025 177 gCO2e/kWh, EU-27 2023 242 gCO2/kWh, each region+year+source labeled). ✓
+  **Source correction, 2026-12-01.** This line records what the original review observed. See [the corrected EU-27 series](research-notes.md#413-illustrative-electricity-grid-intensity-examples-regionyear-specific--not-universal-constants) for the EEA values and CO2e metric.
 - CO2 vs CO2e never conflated (separate factor entries; guard test asserts crossing illegal). ✓
 - `1 kg hydrogen` → CO2 = `0` `exact` with "combustion only" warning; no upstream implied. ✓
 - `1 ton coal` → `ambiguous_unit` (tonne / short_ton / long_ton). ✓

@@ -100,25 +100,20 @@ describe('CO₂e per kWh of fuel energy (net / LHV, direct combustion)', () => {
 		expectClose(row(co2e, 'diesel').raw, kgCo2ePerKg.div(kwhPerKg).times(1000));
 	});
 
-	it('agrees with the engine’s own per-kWh answer wherever it gives one', () => {
+	it('agrees with the engine’s own per-kWh answer for every plotted fuel', () => {
 		// "1 kWh <fuel> to g CO2e" is a different engine path (energy → mass → factor)
 		// from the one the chart uses (1 kg → factor, 1 kg → kWh). Where both
 		// exist they must meet.
 		const converter = getConverter();
-		let compared = 0;
 		for (const r of co2e.rows) {
 			const out = converter.convertText(`1 kWh ${r.name} to g CO2e`, { basis: 'lhv' });
-			if ('error' in out) continue;
+			if ('error' in out) throw new Error(`${r.name}: ${out.error.message}`);
 			const direct = out.groups
 				.flatMap((g) => g.results)
-				.find((x) => x.is_target && x.unit_id === 'gram_co2e' && x.raw !== null);
-			if (!direct?.raw) continue;
-			expectClose(r.raw, direct.raw);
-			compared++;
+				.find((x) => x.is_target && x.unit_id === 'gram_co2e');
+			expect(direct?.raw, r.name).toBeTypeOf('string');
+			if (direct?.raw) expectClose(r.raw, direct.raw);
 		}
-		// Coal, wood and biogas have a mass-based CO₂e factor the engine can take
-		// from kWh; if this drops to 0 the cross-check has silently stopped checking.
-		expect(compared).toBeGreaterThanOrEqual(5);
 	});
 
 	it('lists what it cannot plot with the reason, grouped', () => {

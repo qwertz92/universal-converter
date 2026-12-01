@@ -4,8 +4,8 @@
  * emissions `context_required` result (region/year picker) per spec §13.4/§9.6
  * and rulebook §C.6, instead of `unknown_fuel`.
  *
- * `data/emission-factors.json` ships two ILLUSTRATIVE region+year electricity
- * factors (electricity-uk-2025-co2e, electricity-eu27-2023-co2). They are now
+ * `data/emission-factors.json` ships region+year electricity factors,
+ * including electricity-uk-2025-co2e and electricity-eu27-2023-co2e. They are
  * wired to the electricity fuel via `emission_factor_ids`, so:
  *  - with NO region/year supplied, the engine's electricity code path
  *    (isElectricity/electricityContextRequired in src/lib/conversion/engine.ts)
@@ -55,7 +55,7 @@ describe('electricity fuel wired into the shipped catalog (spec §13.4, §9.6, r
 	it('the two illustrative electricity emission factors are referenced by the electricity fuel', () => {
 		const { fuels, emissionFactors } = loadDataBundle();
 		const electricityFactors = emissionFactors.filter(
-			(f) => f.id === 'electricity-uk-2025-co2e' || f.id === 'electricity-eu27-2023-co2'
+			(f) => f.id === 'electricity-uk-2025-co2e' || f.id === 'electricity-eu27-2023-co2e'
 		);
 		expect(electricityFactors).toHaveLength(2);
 		const electricityFuel = fuels.find((f) => f.id === 'electricity');
@@ -68,7 +68,7 @@ describe('electricity fuel wired into the shipped catalog (spec §13.4, §9.6, r
 		}
 	});
 
-	it('"1 kWh electricity" surfaces both illustrative examples (UK 2025, EU-27 2023) when no region/year is given', () => {
+	it('"1 kWh electricity" surfaces those factors illustrative examples (UK 2025, EU-27 2023) when no region/year is given', () => {
 		const out = getConverter().convertText('1 kWh electricity');
 		if ('error' in out) throw new Error('parse failed');
 		const emissions = out.groups.flatMap((g) => g.results).find((r) => r.category === 'emissions');
@@ -83,7 +83,7 @@ describe('electricity fuel wired into the shipped catalog (spec §13.4, §9.6, r
 
 		const eu = examples.find((e) => e.region === 'EU-27' && e.year === 2023);
 		expect(eu).toBeDefined();
-		expect(eu?.value).toBe('242');
+		expect(eu?.value).toBe('205.6543');
 		expect(eu?.source_refs).toContain('eea-electricity-intensity');
 	});
 
@@ -107,7 +107,7 @@ describe('electricity fuel wired into the shipped catalog (spec §13.4, §9.6, r
 		// data-quality gap, and remains true now that the wiring is fixed.
 		const { emissionFactors } = loadDataBundle();
 		const uk = emissionFactors.find((f) => f.id === 'electricity-uk-2025-co2e');
-		const eu = emissionFactors.find((f) => f.id === 'electricity-eu27-2023-co2');
+		const eu = emissionFactors.find((f) => f.id === 'electricity-eu27-2023-co2e');
 		expect(uk?.region).toBe('UK');
 		expect(uk?.year).toBe(2025);
 		expect(uk?.source_id).toBe('uk-desnz-ghg-2025');

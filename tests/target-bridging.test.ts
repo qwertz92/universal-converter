@@ -68,3 +68,73 @@ describe('power targets are answered, not dropped', () => {
 		expect(r?.exactness).toBe('exact');
 	});
 });
+
+describe('converting power from a fuel to a material or emission amount', () => {
+	it.each([
+		['kg', 'kilogram'],
+		['L', 'liter'],
+		['kg CO2e', 'kilogram_co2e']
+	])('1 kW diesel to %s asks for a duration', (unit, id) => {
+		const answer = target(`1 kW diesel to ${unit}`);
+		expect(answer?.unit_id).toBe(id);
+		expect(answer?.raw).toBeNull();
+		expect(answer?.exactness).toBe('context_required');
+		expect(answer?.missing).toEqual(['time']);
+		expect(answer?.explanation).toContain('1 kW diesel to');
+	});
+
+	it('computes and explains the chain from power, duration, heating value, density and emissions factor', () => {
+		const out = converter.convertText('1 kW diesel for 3 h to kg CO2e');
+		if ('error' in out) throw new Error(out.error.message);
+		const answer = out.groups.flatMap((group) => group.results).find((row) => row.is_target);
+		const formulas = out.groups
+			.find((group) => group.key === 'formula')
+			?.results.map((r) => r.explanation);
+		// 3 kWh = 10.8 MJ; divide by the cited 42.839 MJ/kg, then by 832.361 kg/m³.
+		// The DESNZ factor of 2.57082 kg CO2e/L corresponds to 2570.82 kg CO2e/m³.
+		expect(Number(answer?.raw)).toBeCloseTo((10.8 / 42.839 / 832.361) * 2570.82, 10);
+		expect(formulas).toEqual(
+			expect.arrayContaining([
+				expect.stringContaining('1 kW × 3 h'),
+				expect.stringContaining('10.8 MJ ÷ 42.839 MJ/kg'),
+				expect.stringContaining('÷ 832.361 kg/m³'),
+				expect.stringContaining('× 2.57082 kgCO2e/L')
+			])
+		);
+		expect(answer?.source_refs).toEqual(['uk-desnz-ghg-2025']);
+	});
+
+	it('includes the Julian-year convention in a derived fuel emissions result', () => {
+		const answer = target('1 kW diesel for 1 year to g CO2e');
+		expect(Number(answer?.raw)).toBeCloseTo((8766 * 3.6 * 2570820) / 42.839 / 832.361, 7);
+		expect(answer?.source_refs).toEqual(
+			expect.arrayContaining(['uk-desnz-ghg-2025', 'spec-conversion-rules'])
+		);
+	});
+
+	it('leaves electricity mass unsupported without asking for a duration', () => {
+		const answer = target('1 kW electricity to kg');
+		expect(answer?.exactness).toBe('unsupported');
+		expect(answer?.missing).toBeUndefined();
+	});
+});
+
+describe('fuel context for power with a duration', () => {
+	it('requests a fuel to convert 1 kW for 1 h to volume', () => {
+		const answer = target('1 kW for 1 h to L');
+		expect(answer?.raw).toBeNull();
+		expect(answer?.exactness).toBe('context_required');
+		expect(answer?.missing).toEqual(['fuel']);
+	});
+
+	it.each(['1 kW lignite for 1 h to L', '1 kWh lignite to L'])(
+		'reports unavailable density for %s',
+		(query) => {
+			const answer = target(query);
+			expect(answer?.raw).toBeNull();
+			expect(answer?.exactness).toBe('context_required');
+			expect(answer?.missing).toEqual(['density']);
+			expect(answer?.explanation).toContain('lignite needs a density');
+		}
+	);
+});
