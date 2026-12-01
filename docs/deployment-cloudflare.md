@@ -70,15 +70,13 @@ its own preview URL.
    **Deployments** tab and (if the GitHub App has the permission) as a
    status check / comment on the PR itself.
 
-### Custom domain: `universal-converter.org` + `www` redirect
+### Custom domains and canonical URLs
 
 8. In the Pages project, go to **Custom domains** → **Set up a custom
    domain** and enter `universal-converter.org`. The apex domain must be a
    zone in the same Cloudflare account with its nameservers pointing to
    Cloudflare. See [Cloudflare's custom-domain requirements](https://developers.cloudflare.com/pages/configuration/custom-domains/).
-9. Add `www.universal-converter.org` and configure a redirect from `www` to
-   the apex, preserving the path and query string. See the [Cloudflare Pages
-   redirect guide](https://developers.cloudflare.com/pages/how-to/www-redirect/).
+9. Add `www.universal-converter.org` as a second custom domain. As verified on 2026-12-01, both HTTPS hostnames serve the calculator. Its HTML canonical link points to the apex on both hosts. Saved calculations belong to the origin that wrote them. Redirecting existing www users to the apex would hide their saved history there.
 10. **Verify HTTPS**: Cloudflare auto-provisions a TLS certificate for
     custom domains; check **SSL/TLS → Edge Certificates** shows the domain
     as active before considering the domain live.
@@ -137,9 +135,7 @@ After any deploy (automatic or manual), spot-check:
   check the **Functions** / **Real-time Logs** tab in the dashboard if
   something looks broken (`wrangler pages deployment tail` from the CLI does
   the same thing).
-- Once the custom domain is attached: `https://universal-converter.org/`
-  and `https://www.universal-converter.org/` both resolve and redirect as
-  configured.
+- Open the calculator on both HTTPS hostnames. On each, the canonical link for `/convert` points to `https://universal-converter.org/convert`.
 - `/convert`, `/units/kilowatt-hour`, and `/sources` render correctly.
 - `/api/convert?q=1+kWh` returns HTTP 200 and a megajoule row with `raw: "3.6"`.
   The response includes the documented cache and version headers. Calling
@@ -190,9 +186,7 @@ Work through top to bottom; each step names what to verify before moving on.
       `universal-converter.org`, then `www.universal-converter.org`.
       Verify: both show as **Active** under SSL/TLS → Edge Certificates,
       and both resolve over HTTPS in a browser.
-- [ ] **Set the www/apex redirect** so visitors land on one canonical host.
-      Verify: visiting the non-canonical host redirects (not just
-      resolves) to the canonical one.
+- [ ] **Check the canonical URL.** Open `/convert` on each hostname and verify the HTML canonical link points to the apex version of the page.
 - [ ] **Spot-check the live site** per "Verifying a deploy" above.
 - [ ] **Note who has dashboard access** and how any credentials used for
       manual deployments are stored.
