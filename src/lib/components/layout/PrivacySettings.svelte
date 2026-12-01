@@ -166,8 +166,8 @@
 			<a href="mailto:privacy@universal-converter.org" rel="noreferrer" class="underline">
 				Contact Thomas Farfeleder
 			</a>
-			about privacy, access, correction, deletion, restriction, portability or objection where
-			applicable. You may lodge a complaint with your local authority or the
+			about privacy, access, correction, deletion, restriction, portability or objection where applicable.
+			You may lodge a complaint with your local authority or the
 			<a
 				href="https://dsb.gv.at/eingabe-an-die-dsb/beschwerde"
 				rel="external noreferrer"
