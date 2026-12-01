@@ -91,11 +91,11 @@
 					<tr><th>Level</th><th>Max sig. figures</th><th>Marker</th></tr>
 				</thead>
 				<tbody>
-					<tr
-						><td>exact / standard definition</td><td>up to 6 (or the constant's own)</td><td
-							>none</td
-						></tr
-					>
+					<tr>
+						<td>exact / standard definition</td><td>up to 6 (or the constant's own)</td><td>
+							none
+						</td>
+					</tr>
 					<tr><td>source-based</td><td>3–4</td><td>none</td></tr>
 					<tr><td>estimate</td><td>2–3</td><td><code>~</code></td></tr>
 					<tr><td>region + year</td><td>2–3</td><td><code>~</code> + label</td></tr>
@@ -147,9 +147,9 @@
 		<p class="text-sm" style="color:var(--text-muted)">
 			For the honest scope of what v{APP_VERSION} answers exactly, estimates, and refuses — and what you
 			must not use it for — see the limitations summary, and follow every result's
-			<a href={resolve('sources')} class="font-medium hover:underline" style="color:var(--accent)"
-				>sources</a
-			> back to the primary document.
+			<a href={resolve('sources')} class="font-medium hover:underline" style="color:var(--accent)">
+				sources
+			</a> back to the primary document.
 		</p>
 	</div>
 </div>

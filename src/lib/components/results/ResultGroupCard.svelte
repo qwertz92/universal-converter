@@ -103,19 +103,21 @@
 					<a
 						href={resolve('learn/hhv-vs-lhv')}
 						class="text-xs hover:underline"
-						style="color:var(--accent)">LHV vs. HHV — what is the difference?</a
+						style="color:var(--accent)"
 					>
+						LHV vs. HHV — what is the difference?
+					</a>
 				{/if}
 			</div>
 		{/if}
 		{#if section.shared}
 			<div class="mt-1 mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
 				<ExactnessBadge exactness={section.shared} size="xs" />
-				<span style="color:var(--text-faint)"
-					>{section.rows.every((r) => r.exactness === section.shared)
+				<span style="color:var(--text-faint)">
+					{section.rows.every((r) => r.exactness === section.shared)
 						? 'every figure below'
-						: 'every figure below unless marked'}</span
-				>
+						: 'every figure below unless marked'}
+				</span>
 			</div>
 		{/if}
 		<div class="divide-y" style="border-color:var(--border)">

@@ -26,8 +26,10 @@
 		<a
 			href={resolve('methodology#exactness-levels')}
 			class="font-medium hover:underline"
-			style="color:var(--accent)">What the labels mean →</a
+			style="color:var(--accent)"
 		>
+			What the labels mean →
+		</a>
 	</p>
 
 	<Converter />

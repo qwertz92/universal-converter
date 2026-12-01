@@ -243,9 +243,9 @@
 			{#each groups as g (g.label)}
 				<optgroup label={g.label}>
 					{#each g.units as u (u.id)}
-						<option value={u.id}
-							>{displayUnitLabel(u.symbols[0])} — {displayUnitLabel(u.names[0])}</option
-						>
+						<option value={u.id}>
+							{displayUnitLabel(u.symbols[0])} — {displayUnitLabel(u.names[0])}
+						</option>
 					{/each}
 				</optgroup>
 			{/each}
@@ -315,8 +315,10 @@
 				class="min-w-0 truncate font-medium hover:underline"
 				style="color:var(--accent)"
 				title={held}
-				onclick={onedittext}>← Back to “{held}”</button
+				onclick={onedittext}
 			>
+				← Back to “{held}”
+			</button>
 		</p>
 	{:else}
 		<p class="line-clamp-1 text-xs" style="color:var(--text-faint)">{blurb}</p>
@@ -347,9 +349,9 @@
 			{@render unitSelect(fid('unit'), 'Unit', unitOptions, 'unitId')}
 			<!-- Never preselected: there is no default grid (rulebook §C.6). -->
 			<div class="col-span-2 min-w-0">
-				<label for={fid('grid')} class={labelClass} style="color:var(--text-muted)"
-					>Grid region &amp; year</label
-				>
+				<label for={fid('grid')} class={labelClass} style="color:var(--text-muted)">
+					Grid region &amp; year
+				</label>
 				<select id={fid('grid')} bind:value={grid} {onchange} class={fieldClass} style={fieldStyle}>
 					<option value="">Choose one — needed for CO₂</option>
 					{#each gridOptions as opt (opt.value)}
@@ -372,9 +374,9 @@
 			{@render unitSelect(fid('unit'), 'Unit', unitOptions, 'unitId')}
 			{@render amountField(fid('price'), 'Your price', 'price')}
 			<div class="min-w-0">
-				<label for={fid('currency')} class={labelClass} style="color:var(--text-muted)"
-					>Currency</label
-				>
+				<label for={fid('currency')} class={labelClass} style="color:var(--text-muted)">
+					Currency
+				</label>
 				<select
 					id={fid('currency')}
 					bind:value={form.currency}
@@ -399,18 +401,22 @@
 			<code
 				class="min-w-0 truncate rounded px-1.5 py-0.5"
 				style="background:var(--surface-2);color:var(--text)"
-				title={composed}>{composed}</code
+				title={composed}
 			>
+				{composed}
+			</code>
 			<button
 				type="button"
 				class="min-h-9 shrink-0 rounded px-1 font-medium whitespace-nowrap hover:underline"
 				style="color:var(--accent)"
-				onclick={onedittext}>Edit as text →</button
+				onclick={onedittext}
 			>
+				Edit as text →
+			</button>
 		{:else}
-			<span class="truncate"
-				>Fill in an amount{form.task === 'cost' ? ' and your price' : ''} to see the result.</span
-			>
+			<span class="truncate">
+				Fill in an amount{form.task === 'cost' ? ' and your price' : ''} to see the result.
+			</span>
 		{/if}
 	</div>
 </div>

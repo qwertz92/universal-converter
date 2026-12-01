@@ -55,9 +55,9 @@
 					<span class="flex flex-wrap items-baseline justify-between gap-x-3">
 						<span class="font-semibold" style="color:var(--accent)">{f.names[0]}</span>
 						{#if densityDisplay(f.density)}
-							<span class="uc-num text-xs" style="color:var(--text-muted)"
-								>{densityDisplay(f.density)}</span
-							>
+							<span class="uc-num text-xs" style="color:var(--text-muted)">
+								{densityDisplay(f.density)}
+							</span>
 						{/if}
 					</span>
 					{#if f.names.length > 1 || f.aliases.length > 0}

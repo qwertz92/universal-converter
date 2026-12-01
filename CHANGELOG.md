@@ -78,7 +78,7 @@ All notable changes to Universal Converter. Versioning follows semver
   `#lib`, and Node 22.17 is now the minimum. Deployed and checked on the live
   site 2026-10-11.
 - **Held back, with the reason:** TypeScript stays on 6 because
-  `typescript-eslint` 8.74.0 (peer `<6.1.0`), `svelte-check` 4.7.6 (peer `^6`) and
+  `typescript-eslint` 8.74.0 (peer `<6.1.0`), `svelte-check` 4.7.9 (peer `^6`) and
   SvelteKit 3.4.1 (peer `^6`) do not accept 7 yet; `@types/node` stays on 24
   because the project targets Node 22 (`.nvmrc`), and types for 26 would offer
   APIs the runtime lacks.

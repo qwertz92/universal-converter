@@ -56,8 +56,9 @@
 <!-- Exactness legend teaser -->
 <section class="mx-auto max-w-5xl px-4 py-8 sm:px-6">
 	<div class="flex flex-wrap items-center gap-3">
-		<span class="text-sm font-medium" style="color:var(--text-muted)">Every result is labeled:</span
-		>
+		<span class="text-sm font-medium" style="color:var(--text-muted)">
+			Every result is labeled:
+		</span>
 		<ExactnessBadge exactness="exact" />
 		<ExactnessBadge exactness="standard_definition" />
 		<ExactnessBadge exactness="source_based" />

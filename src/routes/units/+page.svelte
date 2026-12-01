@@ -115,8 +115,9 @@
 									href={resolve(`units/${s.id}`)}
 									class="inline-flex min-h-10 items-center rounded-lg border px-3 text-sm font-semibold transition-colors hover:border-[var(--accent)]"
 									style="border-color:var(--border);background:var(--surface);color:var(--accent)"
-									>{displayUnitLabel(s.names[0])}</a
 								>
+									{displayUnitLabel(s.names[0])}
+								</a>
 							{/each}
 						</div>
 					{/if}
@@ -135,8 +136,9 @@
 							href="#dim-{g.dimension}"
 							class="inline-flex min-h-10 shrink-0 items-center rounded-lg border px-3 text-xs font-medium whitespace-nowrap transition-colors hover:border-[var(--accent)]"
 							style="border-color:var(--border);background:var(--surface);color:var(--text-muted)"
-							>{g.label}</a
 						>
+							{g.label}
+						</a>
 					{/each}
 				</nav>
 
@@ -162,11 +164,13 @@
 										<span class="contents sm:block sm:min-w-0">
 											<span
 												class="block w-full text-sm leading-snug font-medium break-words sm:w-auto sm:truncate"
-												style="color:var(--text)">{displayUnitLabel(u.names[0])}</span
+												style="color:var(--text)"
 											>
-											<span class="uc-num block text-xs" style="color:var(--text-faint)"
-												>{displayUnitLabel(u.symbols[0])}</span
-											>
+												{displayUnitLabel(u.names[0])}
+											</span>
+											<span class="uc-num block text-xs" style="color:var(--text-faint)">
+												{displayUnitLabel(u.symbols[0])}
+											</span>
 										</span>
 										<!-- Non-interactive: this badge sits inside the card's own
 										     link, and an anchor inside an anchor is invalid HTML. -->

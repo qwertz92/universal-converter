@@ -125,6 +125,8 @@
 	<a
 		href={resolve('/')}
 		class="mt-6 text-sm font-medium hover:underline"
-		style="color:var(--accent)">← Back home</a
+		style="color:var(--accent)"
 	>
+		← Back home
+	</a>
 </div>

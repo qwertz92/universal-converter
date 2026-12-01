@@ -83,12 +83,12 @@
 			/>
 		</svg>
 		<span class="min-w-0">
-			<span class="block text-sm font-semibold" style="color:var(--text)"
-				>Compare fuels at a glance</span
-			>
-			<span class="block text-xs" style="color:var(--text-muted)"
-				>CO₂e per kWh and energy per kg, ranked</span
-			>
+			<span class="block text-sm font-semibold" style="color:var(--text)">
+				Compare fuels at a glance
+			</span>
+			<span class="block text-xs" style="color:var(--text-muted)">
+				CO₂e per kWh and energy per kg, ranked
+			</span>
 		</span>
 	</summary>
 
@@ -118,19 +118,21 @@
 			{#each sources as s, i (s.id)}<a
 					href={resolve(`sources#${s.id}`)}
 					class="underline underline-offset-2"
-					style="color:var(--text)">{s.publisher ?? s.title}</a
-				>{i < sources.length - 1 ? ', ' : '.'}{/each}
+					style="color:var(--text)"
+				>
+					{s.publisher ?? s.title}
+				</a>{i < sources.length - 1 ? ', ' : '.'}{/each}
 		</p>
 		{#if shared}
 			<p
 				class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs"
 				style="color:var(--text-muted)"
 			>
-				<span
-					>{allShared
+				<span>
+					{allShared
 						? 'Exactness of every value:'
-						: 'Exactness of most values (the others are marked):'}</span
-				>
+						: 'Exactness of most values (the others are marked):'}
+				</span>
 				<ExactnessBadge exactness={shared} size="xs" />
 			</p>
 		{/if}
@@ -159,11 +161,14 @@
 						<a
 							href={resolve(`fuels/${r.fuelId}`)}
 							class="uc-chart-link text-sm font-medium underline decoration-1 underline-offset-2"
-							style="color:var(--text);text-decoration-color:var(--text-faint)">{r.name}</a
+							style="color:var(--text);text-decoration-color:var(--text-faint)"
 						>
+							{r.name}
+						</a>
 						{#if r.exactness !== shared}
-							<span class="relative z-10"><ExactnessBadge exactness={r.exactness} size="xs" /></span
-							>
+							<span class="relative z-10">
+								<ExactnessBadge exactness={r.exactness} size="xs" />
+							</span>
 						{/if}
 					</span>
 					<span
@@ -176,15 +181,17 @@
 					<span
 						class="uc-num order-2 text-right text-sm whitespace-nowrap sm:order-none"
 						style="color:var(--text)"
-						>{r.value}
-						<span class="text-xs" style="color:var(--text-muted)">{info.unit}</span></span
 					>
+						{r.value}
+						<span class="text-xs" style="color:var(--text-muted)">{info.unit}</span>
+					</span>
 					{#if r.biogenic}
 						<span
 							class="order-4 col-span-2 text-xs sm:order-none sm:col-start-2"
 							style="color:var(--text-muted)"
-							>Not in the bar: <span class="uc-num">{r.biogenic.value} {info.unit}</span> biogenic CO₂</span
 						>
+							Not in the bar: <span class="uc-num">{r.biogenic.value} {info.unit}</span> biogenic CO₂
+						</span>
 					{/if}
 				</li>
 			{/each}
@@ -207,8 +214,10 @@
 							{#each o.fuels as f, j (f.fuelId)}<a
 									href={resolve(`fuels/${f.fuelId}`)}
 									class="underline underline-offset-2"
-									style="color:var(--text)">{f.name}</a
-								>{j < o.fuels.length - 1 ? ', ' : ''}{/each}
+									style="color:var(--text)"
+								>
+									{f.name}
+								</a>{j < o.fuels.length - 1 ? ', ' : ''}{/each}
 							— {o.reason}
 						</li>
 					{/each}

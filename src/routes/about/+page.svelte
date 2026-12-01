@@ -33,9 +33,9 @@
 		<h2>What you can calculate in v{APP_VERSION}</h2>
 		<p>
 			Convert units, compare fuels, or estimate cost using your own price. For grid electricity,
-			choose a region and year in the <a href={resolve('convert?q=100%20kWh%20electricity')}
-				>electricity calculator</a
-			>. Each available choice shows which metric its source reports. CO₂ counts carbon dioxide
+			choose a region and year in the <a href={resolve('convert?q=100%20kWh%20electricity')}>
+				electricity calculator
+			</a>. Each available choice shows which metric its source reports. CO₂ counts carbon dioxide
 			alone. CO₂e expresses the combined effect of greenhouse gases in carbon dioxide equivalents.
 		</p>
 
@@ -43,8 +43,9 @@
 		<p>
 			It is an explanatory reference aid — not a compliance calculator. Do not use it for billing
 			disputes, statutory GHG reporting, trading settlement, or any calculation that is legally or
-			financially binding without checking the primary sources it cites. Where it says <code>~</code
-			>, it means the value is an estimate.
+			financially binding without checking the primary sources it cites. Where it says <code>
+				~
+			</code>, it means the value is an estimate.
 		</p>
 
 		<h2>How to read a result</h2>

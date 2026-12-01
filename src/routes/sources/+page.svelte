@@ -42,8 +42,10 @@
 						<a
 							href="#{s.id}"
 							class="flex min-h-10 items-center text-sm leading-snug hover:text-[var(--accent)] sm:min-h-9"
-							style="color:var(--text-muted)">{s.title}</a
+							style="color:var(--text-muted)"
 						>
+							{s.title}
+						</a>
 					</li>
 				{/each}
 			</ul>
@@ -162,8 +164,10 @@
 							href="#{s.id}"
 							class="inline-flex min-h-10 items-center text-xs hover:text-[var(--accent)]"
 							style="color:var(--text-faint)"
-							aria-label="Link to {s.title}">Permalink</a
+							aria-label="Link to {s.title}"
 						>
+							Permalink
+						</a>
 					</div>
 				</article>
 			{/each}
@@ -175,7 +179,9 @@
 		<a
 			href={resolve('methodology')}
 			class="hover:text-[var(--accent)]"
-			style="color:var(--text-muted)">methodology page</a
-		>.
+			style="color:var(--text-muted)"
+		>
+			methodology page
+		</a>.
 	</p>
 </div>

@@ -145,8 +145,10 @@
 				<a
 					href={resolve('methodology')}
 					class="hover:text-[var(--accent)]"
-					style="color:var(--text-muted)">How conversions work →</a
+					style="color:var(--text-muted)"
 				>
+					How conversions work →
+				</a>
 			</p>
 		</section>
 	{/if}

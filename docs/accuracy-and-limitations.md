@@ -1,6 +1,6 @@
 # Accuracy & Limitations — Universal Converter v0.1
 
-> **Status:** Honest scope statement for v0.1.
+> **Scope:** This document describes v0.1. The [current methodology](https://universal-converter.org/methodology) covers the released calculator. As of v0.5, a selected region and year can supply a [cited grid factor](sources.md), and a user-supplied price can calculate cost in its original currency.
 > **Companion to:** `docs/conversion-rules.md` (the normative rulebook) and
 > `docs/spec-v0.1.md`.
 > **Purpose:** State plainly what the tool answers **exactly**, what it

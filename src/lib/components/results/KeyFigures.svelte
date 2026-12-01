@@ -26,12 +26,12 @@
 				     only in the tiles whose unit is long ("kg CO₂e" dropped under its
 				     number while "kg CO₂" stayed beside it), so neighbours disagreed. -->
 				<span class="flex flex-col">
-					<span class="uc-num text-2xl font-semibold tracking-tight" style="color:var(--text)"
-						>{f.row.value}</span
-					>
-					<span class="text-sm" style="color:var(--text-muted)"
-						>{displayUnitLabel(f.row.unit_label)}</span
-					>
+					<span class="uc-num text-2xl font-semibold tracking-tight" style="color:var(--text)">
+						{f.row.value}
+					</span>
+					<span class="text-sm" style="color:var(--text-muted)">
+						{displayUnitLabel(f.row.unit_label)}
+					</span>
 				</span>
 				<span><ExactnessBadge exactness={f.row.exactness} size="xs" /></span>
 			</li>

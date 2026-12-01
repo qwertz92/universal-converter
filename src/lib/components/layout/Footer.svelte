@@ -59,8 +59,10 @@
 								<a
 									href={resolve(link.href)}
 									class="block py-2.5 text-sm transition-colors hover:text-[var(--accent)] md:inline md:py-0"
-									style="color:var(--text-muted)">{link.label}</a
+									style="color:var(--text-muted)"
 								>
+									{link.label}
+								</a>
 							</li>
 						{/each}
 					</ul>
@@ -71,10 +73,10 @@
 			class="mt-10 flex flex-col gap-2 border-t pt-6 text-xs sm:flex-row sm:items-center sm:justify-between"
 			style="border-color:var(--border);color:var(--text-faint)"
 		>
-			<span
-				>&copy; {year} Universal Converter · v{APP_VERSION} — an explanatory reference tool, not a compliance
-				calculator.</span
-			>
+			<span>
+				&copy; {year} Universal Converter · v{APP_VERSION} — an explanatory reference tool, not a compliance
+				calculator.
+			</span>
 			<span>Sources over invented numbers · exact vs. estimate kept distinct.</span>
 		</div>
 		<p class="mt-3 text-xs" style="color:var(--text-faint)">
@@ -82,21 +84,24 @@
 			<a
 				href={resolve('sources')}
 				class="underline decoration-dotted underline-offset-2 hover:text-[var(--accent)]"
-				>sources page</a
 			>
+				sources page
+			</a>
 			— and reporting an error is the most useful thing you can do:
 			<a
 				href="https://github.com/qwertz92/universal-converter/issues/new"
 				rel="noopener external"
 				class="underline decoration-dotted underline-offset-2 hover:text-[var(--accent)]"
-				>open an issue</a
-			>. The
+			>
+				open an issue
+			</a>. The
 			<a
 				href="https://github.com/qwertz92/universal-converter"
 				rel="noopener external"
 				class="underline decoration-dotted underline-offset-2 hover:text-[var(--accent)]"
-				>source code is open</a
-			>.
+			>
+				source code is open
+			</a>.
 		</p>
 		<p class="mt-3 text-xs leading-relaxed" style="color:var(--text-faint)">
 			Contains public sector information licensed under the
@@ -104,14 +109,16 @@
 				href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
 				rel="license external"
 				class="underline decoration-dotted underline-offset-2 hover:text-[var(--accent)]"
-				>Open Government Licence v3.0</a
 			>
+				Open Government Licence v3.0
+			</a>
 			(UK DESNZ 2025 GHG conversion factors) — see
 			<a
 				href={resolve('sources')}
 				class="underline decoration-dotted underline-offset-2 hover:text-[var(--accent)]"
-				>all sources &amp; licenses</a
-			>.
+			>
+				all sources &amp; licenses
+			</a>.
 		</p>
 	</div>
 </footer>

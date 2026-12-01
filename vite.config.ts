@@ -8,10 +8,11 @@ import { sveltekit } from '@sveltejs/kit/vite';
 export default defineConfig({
 	plugins: [
 		tailwindcss(),
+		mdsvex({ extensions: ['.svx', '.md'] }),
 		sveltekit({
 			// Consult https://svelte.dev/docs/kit/integrations
 			// for more information about preprocessors
-			preprocess: [vitePreprocess(), mdsvex({ extensions: ['.svx', '.md'] })],
+			preprocess: vitePreprocess(),
 			extensions: ['.svelte', '.svx', '.md'],
 			compilerOptions: {
 				// Force runes mode for the project, except for libraries. Can be removed in Svelte 6.

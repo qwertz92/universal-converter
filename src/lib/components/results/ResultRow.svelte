@@ -114,14 +114,15 @@
 						<span class="uc-num text-lg font-semibold tracking-tight" style="color:var(--text)">
 							{result.value}
 						</span>
-						<span class="text-sm font-medium" style="color:var(--text-muted)"
-							>{displayUnitLabel(result.unit_label)}</span
-						>
+						<span class="text-sm font-medium" style="color:var(--text-muted)">
+							{displayUnitLabel(result.unit_label)}
+						</span>
 					</span>
 					{#if rangeDisplay}
-						<span class="uc-num text-xs" style="color:var(--text-muted)"
-							>range {rangeDisplay} {displayUnitLabel(result.unit_label)}</span
-						>
+						<span class="uc-num text-xs" style="color:var(--text-muted)">
+							range {rangeDisplay}
+							{displayUnitLabel(result.unit_label)}
+						</span>
 					{/if}
 				</div>
 			{:else}
@@ -189,9 +190,9 @@
 					     carries open/closed. A label that flipped to "Hide details"
 					     was read as "Hide details, expanded" — the state twice. The
 					     value makes each row's button distinguishable by name. -->
-					<span class="sr-only @xl:not-sr-only">Details</span><span class="sr-only"
-						>{` for ${result.value ?? 'this row'} ${result.unit_label}`}</span
-					>
+					<span class="sr-only @xl:not-sr-only">Details</span><span class="sr-only">
+						{` for ${result.value ?? 'this row'} ${result.unit_label}`}
+					</span>
 				</button>
 			{:else if reserveDetail}
 				<span
@@ -239,13 +240,16 @@
 								<span
 									class="rounded-full border px-1.5 text-[0.62rem] font-semibold whitespace-nowrap"
 									style="border-color:var(--border-strong);color:var(--text)"
-									title="Metric — CO2 and CO2e are not comparable">{ex.pollutant}</span
+									title="Metric — CO2 and CO2e are not comparable"
 								>
+									{ex.pollutant}
+								</span>
 							{/if}
 						</span>
-						<span class="uc-num" style="color:var(--text)"
-							>{ex.value} {displayUnitLabel(ex.unit_label)}</span
-						>
+						<span class="uc-num" style="color:var(--text)">
+							{ex.value}
+							{displayUnitLabel(ex.unit_label)}
+						</span>
 					</li>
 				{/each}
 			</ul>
@@ -278,8 +282,9 @@
 							<code
 								class="block overflow-x-auto rounded-md px-2 py-1.5 font-mono text-[0.8rem]"
 								style="background:var(--surface);border:1px solid var(--border);color:var(--text)"
-								>{result.formula}</code
 							>
+								{result.formula}
+							</code>
 						</div>
 					{/if}
 
@@ -294,9 +299,9 @@
 							<ul class="space-y-1">
 								{#each result.assumptions as a, i (a.kind + i)}
 									<li class="leading-snug" style="color:var(--text-muted)">
-										<span class="font-medium" style="color:var(--text)"
-											>{a.kind.replace(/_/g, ' ')}:</span
-										>
+										<span class="font-medium" style="color:var(--text)">
+											{a.kind.replace(/_/g, ' ')}:
+										</span>
 										{a.text}
 									</li>
 								{/each}

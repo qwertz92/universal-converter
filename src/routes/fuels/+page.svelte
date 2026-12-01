@@ -86,9 +86,9 @@
 			<p class="mt-1 text-sm" style="color:var(--text-faint)">
 				Fuel properties are populated from <code>data/fuels.json</code>. Until then, exact unit
 				conversions still work in the
-				<a href={resolve('convert')} class="hover:text-[var(--accent)]" style="color:var(--accent)"
-					>converter</a
-				>.
+				<a href={resolve('convert')} class="hover:text-[var(--accent)]" style="color:var(--accent)">
+					converter
+				</a>.
 			</p>
 		</div>
 	{:else}
@@ -122,8 +122,9 @@
 									href={resolve(`fuels/${s.id}`)}
 									class="inline-flex min-h-10 items-center rounded-lg border px-3 text-sm font-semibold transition-colors hover:border-[var(--accent)]"
 									style="border-color:var(--border);background:var(--surface);color:var(--accent)"
-									>{s.names[0]}</a
 								>
+									{s.names[0]}
+								</a>
 							{/each}
 						</div>
 					{/if}
@@ -146,9 +147,9 @@
 										class="rounded-lg border px-3 py-2.5 transition-colors hover:border-[var(--accent)]"
 										style="border-color:var(--border);background:var(--surface)"
 									>
-										<span class="block text-sm font-medium" style="color:var(--text)"
-											>{f.names[0]}</span
-										>
+										<span class="block text-sm font-medium" style="color:var(--text)">
+											{f.names[0]}
+										</span>
 										{#if f.phase}
 											<span class="block text-xs" style="color:var(--text-faint)">{f.phase}</span>
 										{/if}

@@ -211,8 +211,10 @@
 						<a
 							href={resolve(`fuels/${r.fuel.id}`)}
 							class="font-medium underline underline-offset-2"
-							style="color:var(--accent)">{r.fuel.names[0]}</a
+							style="color:var(--accent)"
 						>
+							{r.fuel.names[0]}
+						</a>
 						{#if r.density}
 							<span class="uc-num text-xs" style="color:var(--text-muted)">
 								{densityDisplay(r.density)}
@@ -282,9 +284,10 @@
 								<ul class="space-y-1">
 									{#each grp.items as hv, i (hv.unit + i)}
 										<li class="text-sm">
-											<span class="uc-num font-medium whitespace-nowrap"
-												>{hv.value} {hvUnitLabel.get(hv.unit) ?? hv.unit}</span
-											>
+											<span class="uc-num font-medium whitespace-nowrap">
+												{hv.value}
+												{hvUnitLabel.get(hv.unit) ?? hv.unit}
+											</span>
 											{#if hvSharedRefs === null}
 												<div class="mt-0.5"><SourceRefs refs={hv.source_refs} compact /></div>
 											{/if}
@@ -374,8 +377,10 @@
 				<a
 					href={resolve('learn/co2-vs-co2e')}
 					class="hover:text-[var(--accent)]"
-					style="color:var(--text-muted)">What these metrics mean →</a
+					style="color:var(--text-muted)"
 				>
+					What these metrics mean →
+				</a>
 			</p>
 		{/if}
 	</section>

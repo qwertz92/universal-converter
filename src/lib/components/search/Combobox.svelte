@@ -215,9 +215,9 @@
 </script>
 
 <div class="relative" bind:this={rootEl} onfocusout={onFocusOut}>
-	<label for={id} class="mb-1 block text-xs font-medium" style="color:var(--text-muted)"
-		>{label}</label
-	>
+	<label for={id} class="mb-1 block text-xs font-medium" style="color:var(--text-muted)">
+		{label}
+	</label>
 	<div class="relative">
 		<input
 			{id}
@@ -302,9 +302,9 @@
 						>
 							<span style="color:var(--text)">{opt.label}</span>
 							{#if opt.hint}
-								<span class="uc-num shrink-0 text-xs" style="color:var(--text-faint)"
-									>{opt.hint}</span
-								>
+								<span class="uc-num shrink-0 text-xs" style="color:var(--text-faint)">
+									{opt.hint}
+								</span>
 							{/if}
 						</li>
 					{/each}

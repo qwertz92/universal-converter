@@ -103,8 +103,10 @@
 					{#each [...unit.names.slice(1), ...unit.aliases] as alias (alias)}
 						<span
 							class="rounded-md border px-2 py-0.5 text-xs"
-							style="border-color:var(--border);color:var(--text-muted)">{alias}</span
+							style="border-color:var(--border);color:var(--text-muted)"
 						>
+							{alias}
+						</span>
 					{/each}
 				</div>
 			{:else}
@@ -149,9 +151,9 @@
 				<h2 class="text-sm font-semibold tracking-wide uppercase" style="color:var(--text-muted)">
 					Common conversions
 				</h2>
-				<span class="uc-num text-xs" style="color:var(--text-faint)"
-					>for 1&nbsp;{displayUnitLabel(unit.symbols[0])}</span
-				>
+				<span class="uc-num text-xs" style="color:var(--text-faint)">
+					for 1&nbsp;{displayUnitLabel(unit.symbols[0])}
+				</span>
 			</div>
 			<div class="overflow-x-auto">
 				<table class="w-full text-sm">
@@ -162,8 +164,10 @@
 									<a
 										href={resolve(`units/${c.targetId}`)}
 										class="hover:text-[var(--accent)]"
-										style="color:var(--text-muted)">{c.label}</a
+										style="color:var(--text-muted)"
 									>
+										{c.label}
+									</a>
 									<!-- The five-column row is ~354px wide and a phone card gives ~300px, which
 									     clipped the exactness badge. Below sm the badge sits under the name. -->
 									<div class="mt-1 sm:hidden">

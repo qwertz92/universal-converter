@@ -279,9 +279,9 @@
 								}}
 							>
 								<span style="color:var(--text)">{item.label}</span>
-								<span class="uc-num shrink-0 text-xs" style="color:var(--text-faint)"
-									>{item.hint}</span
-								>
+								<span class="uc-num shrink-0 text-xs" style="color:var(--text-faint)">
+									{item.hint}
+								</span>
 							</li>
 						{/each}
 					{/each}
@@ -359,8 +359,9 @@
 			style="scrollbar-width:none"
 		>
 			{#if chips.length > 0}
-				<span class="shrink-0 text-xs font-medium" style="color:var(--text-muted)">Add a unit:</span
-				>
+				<span class="shrink-0 text-xs font-medium" style="color:var(--text-muted)">
+					Add a unit:
+				</span>
 				{#each chips as unit (unit.id)}
 					<button
 						type="button"
