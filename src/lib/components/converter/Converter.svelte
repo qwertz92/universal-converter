@@ -807,6 +807,16 @@
 				</p>
 			</div>
 		{/if}
+		{#if parseError || resultSet}
+			<a
+				href="https://github.com/qwertz92/universal-converter/issues/new?template=calculation.yml"
+				rel="external noreferrer"
+				class="mt-2 inline-flex min-h-11 items-center text-xs underline underline-offset-2"
+				style="color:var(--text-muted)"
+			>
+				Report a calculation issue on GitHub
+			</a>
+		{/if}
 	</div>
 
 	<!-- History lives below the results, not inside the empty state: the moment

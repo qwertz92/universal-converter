@@ -1,0 +1,20 @@
+name: Calculation feedback
+description: Report a wrong result or a conversion you expected to work.
+body:
+  - type: markdown
+    attributes:
+      value: This report will be public. Use a made-up example that shows the problem. Your input and results are never automatically attached.
+  - type: textarea
+    id: example
+    attributes:
+      label: What conversion were you trying to make?
+      description: Include the units and any relevant choices, such as heating basis or electricity region and year.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what did you expect?
+      description: A source for the expected value is welcome.
+    validations:
+      required: true
