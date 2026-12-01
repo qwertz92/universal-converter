@@ -73,7 +73,7 @@
 		onselect
 	}: {
 		options: ComboOption[];
-		value: string | undefined;
+		value?: string;
 		query: string;
 		placeholder?: string;
 		label: string;
