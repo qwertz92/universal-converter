@@ -30,15 +30,13 @@
 			them.
 		</p>
 
-		<h2>Where it is now: v{APP_VERSION}</h2>
+		<h2>What you can calculate in v{APP_VERSION}</h2>
 		<p>
-			This is an early, honest version. It ships a solid exact-units engine, a growing fuel catalog,
-			a basic emissions model, sourced provenance, and a set of explanatory Learn pages. Grid
-			electricity is the clearest example of how it treats missing context: it ships region- and
-			year-specific CO₂ or CO₂e factors for a small, cited set — currently the UK (2025) and the
-			EU-27 (2023 and 2022) — and for any other region or year it refuses to invent a number,
-			returning <em>context required</em> instead. A real gas-billing model and currency conversion are
-			still out of scope; the tool asks for context rather than faking either.
+			Convert units, compare fuels, or estimate cost using your own price. For grid electricity,
+			choose a region and year in the <a href={resolve('convert?q=100%20kWh%20electricity')}
+				>electricity calculator</a
+			>. Each available choice shows which metric its source reports. CO₂ counts carbon dioxide
+			alone. CO₂e expresses the combined effect of greenhouse gases in carbon dioxide equivalents.
 		</p>
 
 		<h2>What it is not</h2>

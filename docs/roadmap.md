@@ -59,8 +59,9 @@ build-status dashboard.
 **Shipped in v0.2.0 (2026-07-20, see `CHANGELOG.md`):**
 
 - **Region/year electricity factors** — engine + data-driven picker; cited
-  factors only (UK 2025 CO2e, EU-27 2023/2022 CO2), metric always labeled,
-  results are the input energy × factor as `region_year_specific` mass.
+  factors only, metric always labeled. The result is the input energy × factor
+  as `region_year_specific` mass. See [sources](sources.md) for the current
+  grid factors.
 - **Public API draft** — `GET /api/convert` (`docs/api.md`), the one
   non-prerendered route.
 - **Better uncertainty display** — recorded heating-value spreads render as
@@ -87,9 +88,7 @@ build-status dashboard.
   the fuel has one), at least one calorific value **and** its emission factors
   are all recorded verbatim in `docs/research-notes.md`. Biopropane fails that
   test today (a CO₂e figure, no density, no calorific value) and stays out.
-- *US grid factor* — the ~370 gCO2/kWh figure in research-notes is flagged
-  provisional/unverified; shipping it would break the no-invented-numbers
-  rule. Needs a bounded re-extraction of EPA Hub Table 6 (XLSX).
+- *US grid factor* — shipped. The US 2023 preset uses the separate CO₂ and CO₂e rates from EPA eGRID. See [the source register](sources.md).
 - *Source Diff Viewer* — the catalog still ships exactly one factor per
   fuel+metric+scope, so there is no same-product divergence to diff. ADR 0005
   changed what the feature would show: with variants shipped, the honest
@@ -145,9 +144,7 @@ numbers this repository does not have a source for:
   **Still blocked**, and not by the same argument as prices: a lifecycle factor
   is a published scientific figure, not a reader's own setting, so there is
   nobody to take it from but a source we do not yet have.
-- *Country presets* — the same blocker as the US grid factor: a preset per
-  country means a cited factor per country/year, and we ship only the ones we
-  have (UK 2025, EU-27 2023/2022). **Still blocked**, for the same reason.
+- *Country presets* — the picker offers the regional and annual entries listed in [the source register](sources.md). Adding a country requires a source for its grid, reporting year and emissions metric.
 
 **Where 0.3 stands after 0.3.2.** Everything on the list has shipped except
 well-to-wheel factors and country presets, and both are blocked on data that has

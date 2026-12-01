@@ -42,7 +42,7 @@ Target domain: `universal-converter.org`.
 
 ## Tech stack
 
-- **SvelteKit 2** + **TypeScript** (strict) + **Tailwind CSS 4** for the UI.
+- **SvelteKit 3** + **TypeScript** (strict) + **Tailwind CSS 4** for the UI.
 - A **framework-independent TypeScript conversion engine**
   (`src/lib/conversion`, `src/lib/units`, `src/lib/fuels`,
   `src/lib/emissions`, `src/lib/data`) with no Svelte/SvelteKit imports —
@@ -58,7 +58,7 @@ Target domain: `universal-converter.org`.
 
 ## Quickstart
 
-Requires **Node ≥ 20** and npm.
+Requires **Node 22.17 or newer** and npm. The Cloudflare and CI builds use the Node 22 line from `.nvmrc`.
 
 ```bash
 npm install
@@ -72,11 +72,11 @@ This starts the Vite dev server (default `http://localhost:5173`).
 | Script                  | What it does                                                                                                                                                           |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `npm run dev`           | Start the Vite dev server.                                                                                                                                             |
-| `npm run build`         | Regenerate Cloudflare Worker types (`wrangler types --check`), then build the production bundle via Vite/SvelteKit.                                                    |
+| `npm run build`         | Check the committed Cloudflare Worker types (`wrangler types --check`), then build the production bundle via Vite/SvelteKit.                                           |
 | `npm run preview`       | Serve the built output locally through `wrangler pages dev` (`.svelte-kit/cloudflare`, port 4173) — the closest local approximation of the Cloudflare runtime.         |
-| `npm run check`         | Regenerate Worker types, sync SvelteKit's generated files, then type-check with `svelte-check`.                                                                        |
+| `npm run check`         | Check Worker types, sync SvelteKit's generated files, then type-check with `svelte-check`.                                                                             |
 | `npm run check:watch`   | Same as `check`, in watch mode.                                                                                                                                        |
-| `npm run lint`          | Verify formatting with Prettier (`--check`) and lint with ESLint.                                                                                                      |
+| `npm run lint`          | Verify formatting with Prettier and lint with ESLint and oxlint.                                                                                                       |
 | `npm run format`        | Auto-format the repo with Prettier.                                                                                                                                    |
 | `npm test`              | Run the Vitest suite once (`--run`).                                                                                                                                   |
 | `npm run test:watch`    | Run Vitest in watch mode.                                                                                                                                              |
@@ -159,32 +159,9 @@ Honest scope of what's exact vs. estimated vs. refused:
 
 ## Status
 
-**v0.3.0, shipped** (see [`CHANGELOG.md`](CHANGELOG.md)) — the release that
-made the converter usable without reading the docs first. You can now write
-what you mean (`5 kWh to MJ`, `10 L diesel to kg`, `5 kW for 3 h`,
-`how many kWh in 1 liter diesel?`); the input completes units as you type and
-states what it understood on every keystroke; a requested target is answered as
-a headline without hiding the other groups; and quantities the tool does not
-model are named honestly instead of guessed at. Plus a mobile pass that removed
-up to 451px of horizontal overflow, WCAG-AA badge contrast, and catalog notes
-rewritten for readers rather than maintainers.
+Version 0.5.0 adds EU-27 grid factors for 2022–2025 from the EEA's original electricity generation series. The calculator also derives fuel volume and combustion emissions from energy, and can apply a grid factor to electrical power over a stated duration. Each result shows its metric, assumptions and sources. See the [changelog](CHANGELOG.md) for all changes.
 
-The foundation underneath is v0.1's conversion engine (units, fuels, emissions,
-parser, guards) plus v0.2's grid electricity **region/year picker** (cited
-factors only, CO2 vs CO2e labeled), the **`/api/convert` public API draft**
-([`docs/api.md`](docs/api.md)), result **export** (JSON/CSV/API link), per-unit
-**converted ranges** with an honest `estimated` label for wide-spread fuels, a
-Time result group, SEO (sitemap, OG card, breadcrumb JSON-LD, `/units/kwh`-style
-short slugs), CI, and an accessibility pass. The sourced catalog lives in
-`data/` (units, fuels, emission factors, sources, quick examples) and is
-covered by the Vitest suite; counts are deliberately not repeated here, where
-they went stale (this line said 73 units and 657 tests long after both grew).
-
-Known gaps and honest limitations (e.g. crude-oil density, methane's own
-combustion factor, hydrogen upstream emissions, no US grid factor until the
-EPA table is re-extracted at full fidelity) are documented in
-[`docs/accuracy-and-limitations.md`](docs/accuracy-and-limitations.md);
-follow-on work is tracked in [`docs/roadmap.md`](docs/roadmap.md).
+The guided form and free-text input use the same conversion engine as the [public JSON API](docs/api.md). Share a calculation by URL, save it in this browser, or export the result with its sources as JSON or CSV. The [accuracy notes](docs/accuracy-and-limitations.md) describe the limits of each calculation.
 
 ## License
 

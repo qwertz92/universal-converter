@@ -1,20 +1,18 @@
 # Deployment — Cloudflare Pages
 
-> Verified against this repo's actual configuration: `vite.config.ts` (the `sveltekit()` plugin options; SvelteKit 3 no longer reads `svelte.config.js`) uses
-> `@sveltejs/adapter-cloudflare` (targets Cloudflare Pages/Workers) with no
-> custom adapter options; `wrangler.jsonc` sets
-> `pages_build_output_dir: ".svelte-kit/cloudflare"` and
-> `compatibility_date: "2026-07-04"`; `package.json`'s `build` script is
-> `wrangler types --check && vite build`; the `preview` script is
-> `wrangler pages dev .svelte-kit/cloudflare --port 4173`; there is a `gen`
-> script (`wrangler types`) and no separate `deploy` script (path B below
-> covers the equivalent CLI command directly). Since 0.2 the repo pins Node
-> via `.nvmrc` (22) and an `engines` field (`>=22.17`, the SvelteKit 3 minimum) — Cloudflare Pages reads
-> `.nvmrc` automatically; a dashboard `NODE_VERSION` environment variable
-> (Path A, step 5) still works and takes precedence if set. Note: with
-> `/api/convert` (0.2) the deployment is no longer purely static — the
-> adapter emits a Pages Function for it, which the Git-integration build
-> handles automatically.
+`vite.config.ts` configures the Cloudflare adapter to serve prerendered pages
+as static assets. The adapter also builds a Pages Function for `/api/convert`
+and unmatched routes. `wrangler.jsonc` sets the output directory to
+`.svelte-kit/cloudflare`. `npm run build` checks the committed Worker types
+and builds the app. Run `npm run gen` after a change to the Worker bindings or
+runtime types, then commit the regenerated declaration.
+
+Use `@sveltejs/adapter-cloudflare` 8.x for Pages. The adapter removed Pages
+support in [version 9](https://github.com/sveltejs/kit/releases/tag/@sveltejs%2Fadapter-cloudflare@9.0.0).
+
+Use a current Node 22 release (at least 22.17). CI and Cloudflare Pages use
+`.nvmrc` to select the Node 22 line. A manually configured `NODE_VERSION`
+in the Pages dashboard can override that selection.
 
 ## Deployment flow
 
@@ -58,18 +56,13 @@ its own preview URL.
      starting point, not a guarantee:
    - **Build command:** `npm run build`
    - **Build output directory:** `.svelte-kit/cloudflare`
-5. **Set the Node version** (no `.nvmrc`/`engines` field is committed to pin
-   this automatically): under **Environment variables** (in the same setup
-   flow, or later under **Settings → Environment variables**), add
-   - `NODE_VERSION` = `20` (or a specific `20.x`/`22.x` version matching what
-     the project is developed against — Node ≥ 20 is required per the
-     README).
-6. Click **Save and Deploy**. Cloudflare will clone the repo, run
-   `npm install` then the build command, and deploy the output to a
-   `*.pages.dev` URL. Watch the build log in the dashboard for the first
-   deploy — this is where a wrong output-directory path or missing
-   `NODE_VERSION` shows up immediately (a build error, not a silent bad
-   deploy).
+5. **Check the Node version.** Cloudflare Pages reads `.nvmrc`. If the build
+   already has a `NODE_VERSION` override, remove it to use the repository
+   setting or set it to `22`. Confirm the build log shows Node 22.17 or newer.
+   See the [Cloudflare Pages build image reference](https://developers.cloudflare.com/pages/configuration/build-image/).
+6. Click **Save and Deploy**. Cloudflare installs the dependencies, runs the
+   build and publishes the output to the Pages project's `*.pages.dev`
+   address. Check the first deployment's build log before using the address.
 7. **Confirm automatic deploys are working:** after step 6, every future
    `git push` to `main` triggers a new production deployment, and pushing to
    any other branch (or opening a PR) triggers a **preview deployment** with
@@ -80,21 +73,12 @@ its own preview URL.
 ### Custom domain: `universal-converter.org` + `www` redirect
 
 8. In the Pages project, go to **Custom domains** → **Set up a custom
-   domain** → enter `universal-converter.org`. If the domain's DNS is
-   already on Cloudflare, this is a guided one-click flow (Cloudflare adds
-   the necessary DNS record itself). If the domain is registered elsewhere,
-   Cloudflare will show the DNS record (typically a `CNAME` or Cloudflare's
-   own apex-handling record) to add at the current DNS provider — do that,
-   then wait for verification (usually minutes, can take longer for DNS
-   propagation).
-9. Add `www.universal-converter.org` the same way (**Custom domains** → add
-   again), then set up the redirect: either add both as custom domains and
-   configure one as a **Bulk Redirect Rule** (Cloudflare dashboard →
-   **Rules → Redirect Rules**) redirecting `www` → apex (or vice versa,
-   per preference), or rely on Cloudflare's automatic `www`/apex handling if
-   the domain's DNS is fully on Cloudflare (the guided custom-domain flow
-   frequently offers this automatically — check the domain's **Rules**
-   section after adding both).
+   domain** and enter `universal-converter.org`. The apex domain must be a
+   zone in the same Cloudflare account with its nameservers pointing to
+   Cloudflare. See [Cloudflare's custom-domain requirements](https://developers.cloudflare.com/pages/configuration/custom-domains/).
+9. Add `www.universal-converter.org` and configure a redirect from `www` to
+   the apex, preserving the path and query string. See the [Cloudflare Pages
+   redirect guide](https://developers.cloudflare.com/pages/how-to/www-redirect/).
 10. **Verify HTTPS**: Cloudflare auto-provisions a TLS certificate for
     custom domains; check **SSL/TLS → Edge Certificates** shows the domain
     as active before considering the domain live.
@@ -111,7 +95,8 @@ login or an API token.
 # One-time: authenticate the local wrangler CLI (opens a browser login flow)
 npx wrangler login
 
-# Build the app (regenerates Worker types, then builds via Vite)
+# Install the locked dependencies, then check Worker types and build the app
+npm ci
 npm run build
 
 # Deploy the build output to Cloudflare Pages
@@ -128,23 +113,19 @@ Notes:
   automatically without an interactive login.
 - The project name (`--project-name`) must match an existing Pages project,
   or Wrangler will offer to create one on first deploy.
-- This path does **not** set up automatic deploys on push — it deploys
-  exactly what's in your local working tree (built) at the moment you run
-  the command. Prefer Path A for anything beyond a manual test deploy.
+- Wrangler uploads your local build. Use `--branch=<preview-branch>` for a
+  preview. A Direct Upload project needs a separate Pages project if you
+  later want Git integration. A Git-integrated project can also receive
+  one-off Wrangler deployments. See [Cloudflare's Direct Upload guide](https://developers.cloudflare.com/pages/get-started/direct-upload/).
 
 ---
 
-## No server-side secrets needed in v0.1
+## Runtime configuration
 
-Everything in v0.1 is prerendered / statically generated (SSG) — the
-conversion engine runs entirely client-side and at build time against the
-committed `data/*.json` files. There are currently **no API keys, database
-connections, or other secrets** required for the site to function, so no
-Cloudflare **Environment Variables** beyond `NODE_VERSION` (build-time only,
-not a secret) need to be configured. If a future phase adds server routes
-(e.g. the roadmap's `/api/convert`) that need secrets, add them via
-**Settings → Environment variables and secrets** in the Pages project, never
-committed to the repo.
+The pages and `/api/convert` use the catalog committed under `data/`.
+The deployed app needs no API keys, database connections or runtime secrets.
+Cloudflare Pages applies `_headers` to static assets. The API sets its own
+response headers in the Pages Function.
 
 ## Verifying a deploy
 
@@ -159,21 +140,21 @@ After any deploy (automatic or manual), spot-check:
 - Once the custom domain is attached: `https://universal-converter.org/`
   and `https://www.universal-converter.org/` both resolve and redirect as
   configured.
-- A couple of representative interactive routes (once the Frontend agent's
-  routes exist — `/convert`, a `/units/[unit]` page, `/sources`) render
-  correctly, not just the static landing page.
+- `/convert`, `/units/kilowatt-hour`, and `/sources` render correctly.
+- `/api/convert?q=1+kWh` returns HTTP 200 and a megajoule row with `raw: "3.6"`.
+  The response includes the documented cache and version headers. Calling
+  `/api/convert` without a query returns HTTP 400 with `Cache-Control: no-store`.
+  See the [API reference](api.md).
 
 ## Rollbacks
 
-Cloudflare Pages keeps every previous deployment. To roll back:
+[Cloudflare Pages can roll back](https://developers.cloudflare.com/pages/configuration/rollbacks/)
+to a retained, successful production deployment.
 
-1. **Workers & Pages → (this project) → Deployments.**
-2. Find the last known-good deployment in the list.
-3. Click the **"..."** menu on that deployment → **Rollback to this
-   deployment** (or **Retry deployment**, depending on Cloudflare's current
-   UI wording — look for the option that promotes a prior build to
-   production without needing a new git push).
-4. Confirm the production URL now serves the rolled-back build.
+1. Go to **Workers & Pages** → the Pages project → **Deployments**.
+2. Open the actions menu for the last known-good production deployment and
+   select **Rollback to this deployment**.
+3. Confirm the rollback and verify the production site and API.
 
 Because deploys are immutable and listed with their triggering commit,
 rollback is a dashboard click, not a `git revert` + rebuild — use the
@@ -195,10 +176,9 @@ Work through top to bottom; each step names what to verify before moving on.
       directory `.svelte-kit/cloudflare`; production branch `main`. Verify:
       the first build's log shows `wrangler types --check` and `vite build`
       both running, and ends with a successful deploy, not a red error.
-- [ ] **Pin the Node version.** Add environment variable `NODE_VERSION=20`
-      (or the exact version in local use). Verify: re-check the build log —
-      it should print the pinned version near the top, not a Cloudflare
-      default that might differ from what's tested locally.
+- [ ] **Check the Node version.** Verify that the build log shows Node 22.17
+      or newer. Check for an outdated `NODE_VERSION` dashboard override if
+      it shows an older version.
 - [ ] **Confirm automatic deploys.** Push a trivial commit to `main` (or
       merge a PR) and confirm a new production deployment appears in the
       **Deployments** tab within a minute or two of the push, without any
@@ -214,9 +194,8 @@ Work through top to bottom; each step names what to verify before moving on.
       Verify: visiting the non-canonical host redirects (not just
       resolves) to the canonical one.
 - [ ] **Spot-check the live site** per "Verifying a deploy" above.
-- [ ] **Note who has dashboard access** and how API tokens (if any, for
-      Path B/CI use) are stored — this project has no secrets in v0.1, but
-      that will change once phase 0.2+ features (e.g. `/api/convert`) land.
+- [ ] **Note who has dashboard access** and how any credentials used for
+      manual deployments are stored.
 
 ---
 

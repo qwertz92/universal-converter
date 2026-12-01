@@ -3,7 +3,7 @@
 All notable changes to Universal Converter. Versioning follows semver
 (pre-1.0: minor bumps may include behavior changes; they are listed here).
 
-## Unreleased
+## 0.5.0 — 2026-12-01
 
 ### Added
 
@@ -20,6 +20,13 @@ All notable changes to Universal Converter. Versioning follows semver
 
 ### Fixed
 
+- Corrected the EU-27 electricity figures and their metric against the EEA's original CSV. The 2022–2025 values express greenhouse gas emissions in CO₂ equivalents per kWh of gross generation. The 2025 value is an early estimate.
+- Saved and recent calculations restore their heating basis and electricity grid. Two calculations with the same text and different options remain separate. Existing text-only entries still open.
+- Choosing a fuel preserves the target, duration, price and efficiency in the calculation and its shared URL. Incomplete power queries ask for the duration and then the energy source.
+- Fuel energy inputs now return the volume and emissions when the cited heating value and density supply the conversion. Explicit power and duration also support a selected electricity grid.
+- Long decimal fractions, scientific notation, and negative uncertainty bounds now retain their intended numerical meaning.
+- Shared and pinned conversions link to the displayed calculation on the API. Mobile navigation fits large text and releases keyboard focus when leaving the menu.
+- The API exposes catalog versions to cross-origin clients and revalidates successful responses after five minutes. Updated framework, build, and lint dependencies address published security advisories.
 - **/fuels/heating-oil showed heavy fuel oil.** The catalog entry is DESNZ
   "Fuel Oil", the residual grade at 983 kg/m³; most readers looking up heating
   oil burn a lighter distillate up to 15% different per litre. The entry is now
@@ -71,8 +78,8 @@ All notable changes to Universal Converter. Versioning follows semver
   `#lib`, and Node 22.17 is now the minimum. Deployed and checked on the live
   site 2026-10-11.
 - **Held back, with the reason:** TypeScript stays on 6 because
-  `typescript-eslint` 8.71 (peer `<6.1.0`), `svelte-check` 4.7.6 (peer `^6`) and
-  SvelteKit 3.0.1 (peer `^6`) do not accept 7 yet; `@types/node` stays on 24
+  `typescript-eslint` 8.74.0 (peer `<6.1.0`), `svelte-check` 4.7.6 (peer `^6`) and
+  SvelteKit 3.4.1 (peer `^6`) do not accept 7 yet; `@types/node` stays on 24
   because the project targets Node 22 (`.nvmrc`), and types for 26 would offer
   APIs the runtime lacks.
 

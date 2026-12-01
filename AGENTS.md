@@ -22,7 +22,7 @@ universal-converter.org). The authoritative product spec is
 
 ## Stack & commands
 
-- SvelteKit 2 + TypeScript (strict) + Tailwind CSS; Vitest for tests;
+- SvelteKit 3 + TypeScript (strict) + Tailwind CSS; Vitest for tests;
   Zod for data validation; decimal.js for precise arithmetic.
 - Deployment target: Cloudflare Pages/Workers via `@sveltejs/adapter-cloudflare`.
   Server code must stick to Web-standard APIs (no Node-only APIs).
