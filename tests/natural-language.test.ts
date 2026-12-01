@@ -117,6 +117,12 @@ describe('explicit conversion targets', () => {
 		expect(s.target?.resolved).toBe(false);
 	});
 
+	it('requests time before fuel when power is converted to a fuel amount', () => {
+		expect(targetRow('1 kW to L')?.missing).toContain('time');
+		expect(targetRow('1 kW for 1 h to L')?.exactness).toBe('context_required');
+		expect(targetRow('1 kW electricity to kg')?.exactness).toBe('unsupported');
+	});
+
 	it.each(['1 kWh to tCO2', '1 kW for 1 h to kg CO2e', '10 L to kg CO2'])(
 		'%s asks which fuel supplied the energy or material',
 		(query) => {

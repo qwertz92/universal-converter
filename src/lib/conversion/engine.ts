@@ -437,8 +437,7 @@ export function createConverter(data: DataBundle): Converter {
 		if (from.dimension === 'power') {
 			const targetsEnergy = target.dimension === 'energy';
 			const targetsFuelAmount =
-				fuel &&
-				!isElectricity(fuel) &&
+				(!fuel || !isElectricity(fuel)) &&
 				(target.dimension === 'mass' || target.dimension === 'volume');
 			const targetsFuelEmissions = isEmissionMass(target.dimension);
 			if (!hasPowerEnergy && (targetsEnergy || targetsFuelAmount || targetsFuelEmissions)) {
