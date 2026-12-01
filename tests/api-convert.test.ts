@@ -84,6 +84,8 @@ describe('GET /api/convert — success shape', () => {
 		expect(res.headers['access-control-allow-origin']).toBe('*');
 		expect(res.headers['cache-control']).toContain('public');
 		expect(res.headers['x-api-version']).toBe(API_VERSION);
+		expect(res.headers['access-control-expose-headers']).toBe('x-api-version, x-catalog-version');
+		expect(res.headers['x-content-type-options']).toBe('nosniff');
 	});
 });
 
@@ -95,6 +97,8 @@ describe('GET /api/convert — error handling', () => {
 		expect(body.error.kind).toBe('missing_query');
 		expect(body.error.message).toContain('/api/convert?q=');
 		expect(res.headers['cache-control']).toBe('no-store');
+		expect(res.headers['access-control-expose-headers']).toBe('x-api-version, x-catalog-version');
+		expect(res.headers['x-content-type-options']).toBe('nosniff');
 	});
 
 	it('unknown unit → 400 with the parser error passed through', () => {
@@ -117,6 +121,12 @@ describe('GET /api/convert — error handling', () => {
 		expect(req('?q=1+kWh+electricity&region=UK&year=soon').status).toBe(400);
 		expect(req('?q=1+kWh&sigfigs=0').status).toBe(400);
 		expect(req('?q=1+kWh&sigfigs=13').status).toBe(400);
+	});
+
+	it.each(['1.5', '2e1', '6digits'])('non-integer sigfigs %s → 400', (sigfigs) => {
+		const res = req(`?q=1+kWh&sigfigs=${sigfigs}`);
+		expect(res.status).toBe(400);
+		expect(errorBody(res).error.kind).toBe('invalid_parameter');
 	});
 
 	it('an unmatched region/year is NOT an HTTP error — it is a context_required result', () => {
@@ -142,6 +152,7 @@ describe('a corrected number reaches people who already asked', () => {
 		const maxAge = Number(/max-age=(\d+)/.exec(cc)?.[1]);
 		expect(maxAge).toBeLessThanOrEqual(600);
 		expect(cc).toContain('must-revalidate');
+		expect(cc).not.toContain('stale-while-revalidate');
 	});
 
 	it('says which catalog version produced the answer', () => {

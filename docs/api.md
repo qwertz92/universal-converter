@@ -2,8 +2,10 @@
 
 > Status: **draft** (roadmap 0.2, spec §16 "`/api/convert`"). The response
 > shape may change until 1.0. Introduced in v0.2.0. The endpoint is read-only,
-> CORS-open (`Access-Control-Allow-Origin: *`), and a pure function of its
-> query string (200 responses are publicly cacheable for a day).
+> available to browsers on any origin (`Access-Control-Allow-Origin: *`),
+> and uses the deployed catalog to calculate each result. A cache can reuse
+> a 200 response for up to five minutes before it must revalidate it.
+> HTTP 400 responses carry `Cache-Control: no-store`.
 
 ## Request
 
@@ -105,9 +107,10 @@ curl 'https://universal-converter.org/api/convert?q=5+kW+for+3+h'
 - Same engine, same data, same guards as the website: no silent kW→kWh, no
   CO2↔CO2e path, no invented numbers, basis always labeled.
 - No authentication, no rate limiting beyond Cloudflare's defaults (draft).
-- No stability promise before 1.0 — pin nothing critical to this shape yet;
-  the `x-api-version` response header and `api_version` body field tell you
-  what you got.
+- The shape can change before 1.0. `x-api-version` and the `api_version` body
+  field identify the response version. `x-catalog-version` on HTTP 200 identifies
+  the app release whose catalog produced the numbers. Browser scripts can read
+  both version headers across origins.
 
 Implementation: [`src/lib/api/convert-endpoint.ts`](../src/lib/api/convert-endpoint.ts)
 (framework-independent handler, unit-tested in

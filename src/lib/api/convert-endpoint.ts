@@ -10,9 +10,8 @@
  *   → 400 { api_version, error: { kind, message, … } } for missing/invalid
  *     parameters and parse failures (the ParseError is passed through verbatim).
  *
- * The response is a pure function of the query string, so it is served with a
- * public cache header. CORS is wide open — the data is public and the endpoint
- * is read-only.
+ * Successful responses depend on the query and the deployed catalog. Browser
+ * clients on any origin can read the public response and version headers.
  */
 
 import { getConverter } from '#lib/index.js';
@@ -63,31 +62,19 @@ export interface EndpointResult {
 const BASE_HEADERS = {
 	'content-type': 'application/json; charset=utf-8',
 	'access-control-allow-origin': '*',
-	'x-api-version': API_VERSION
+	'access-control-expose-headers': 'x-api-version, x-catalog-version',
+	'x-api-version': API_VERSION,
+	'x-content-type-options': 'nosniff'
 } satisfies Record<string, string>;
 
 function ok(body: ConvertSuccessBody): EndpointResult {
 	return {
 		status: 200,
 		body,
-		/**
-		 * A conversion is a pure function of the URL *and the shipped catalog*, and
-		 * the catalog is exactly what changes when a wrong number is corrected. A
-		 * flat 24-hour cache meant a correction reached nobody who had already
-		 * asked the question — v0.3.3–v0.3.6 fixed CNG (218x low), heizöl (15%
-		 * high) and coal (21% low), and each of those wrong answers would have
-		 * kept being served for another day.
-		 *
-		 * So: cache briefly, then revalidate. `stale-while-revalidate` keeps the
-		 * edge fast — a repeat query is still served instantly — while a corrected
-		 * figure propagates in minutes instead of a day. `must-revalidate` stops
-		 * anything serving a known-stale number once the window has passed.
-		 */
 		headers: {
 			...BASE_HEADERS,
-			'cache-control': 'public, max-age=300, stale-while-revalidate=3600, must-revalidate',
-			// The catalog version the answer was computed from, so a caller can tell
-			// two responses apart without diffing the numbers.
+			// Revalidate after five minutes so catalog corrections reach repeat callers.
+			'cache-control': 'public, max-age=300, must-revalidate',
 			'x-catalog-version': APP_VERSION
 		}
 	};
@@ -148,8 +135,9 @@ export function handleConvertRequest(url: URL): EndpointResult {
 
 	const sigfigsRaw = url.searchParams.get('sigfigs');
 	if (sigfigsRaw !== null) {
-		const sigfigs = Number.parseInt(sigfigsRaw, 10);
-		if (!Number.isInteger(sigfigs) || sigfigs < 1 || sigfigs > 12) {
+		const sigfigsText = sigfigsRaw.trim();
+		const sigfigs = Number(sigfigsText);
+		if (!/^\d+$/.test(sigfigsText) || sigfigs < 1 || sigfigs > 12) {
 			return badRequest({
 				kind: 'invalid_parameter',
 				message: `Invalid sigfigs "${sigfigsRaw}" — use an integer 1..12.`
