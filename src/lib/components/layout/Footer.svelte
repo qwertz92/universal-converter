@@ -3,6 +3,7 @@
 	 *  (docs/sources.md: DESNZ-derived figures require the standard OGL line). */
 	import { resolve } from '$app/paths';
 	import { APP_VERSION } from '#lib/version.js';
+	import PrivacySettings from './PrivacySettings.svelte';
 	const cols = [
 		{
 			title: 'Convert',
@@ -120,5 +121,6 @@
 				all sources &amp; licenses
 			</a>.
 		</p>
+		<PrivacySettings contact="mailto:privacy@universal-converter.org" />
 	</div>
 </footer>
