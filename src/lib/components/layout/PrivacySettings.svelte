@@ -12,8 +12,6 @@
 		type AnalyticsConsent
 	} from '#lib/ui/analytics-consent.js';
 
-	let { contact }: { contact?: string } = $props();
-
 	let available = $state(false);
 	let consent = $state<AnalyticsConsent>();
 	let storageBlocked = $state(false);
@@ -60,7 +58,7 @@
 	});
 
 	onMount(() => {
-		available = Boolean(contact) && isAnalyticsOrigin(window.location.origin);
+		available = isAnalyticsOrigin(window.location.origin);
 		if (!available) return;
 		syncConsent();
 		window.addEventListener('storage', onStorage);
@@ -123,43 +121,60 @@
 		{/if}
 		<p>
 			Thomas Farfeleder operates Universal Converter. Cloudflare hosts and protects the site and
-			processes the network information needed to serve requests, including IP addresses. This
-			happens regardless of your analytics choice. The browser stores your theme, conversion history
-			and saved conversions locally. A shared link includes the conversion text in the URL. Opening
-			or reloading it sends that URL to the hosting service.
+			processes the network information needed to serve requests, including IP addresses. The
+			operator has a legitimate interest in delivering and securing the site. The browser stores
+			your theme, conversion history and saved conversions locally. A shared link includes the
+			conversion text in the URL. Opening or reloading it sends that URL to the hosting service.
 		</p>
-		{#if contact}
-			<p>
-				With consent, Cloudflare receives the page path, referring origin when available, browser
-				and device information, and performance timings. The optional reports omit conversion text
-				and URL query strings. Cloudflare says its analytics service discards the IP address after
-				receiving the request. Cloudflare may process data in another country. It documents seven
-				days of unsampled data and a six-month reporting window.
-				<a
-					href="https://developers.cloudflare.com/speed/observatory/rum-beacon/"
-					rel="external noreferrer"
-					class="underline"
-				>
-					What Cloudflare measures
-				</a>
-				·
-				<a
-					href="https://www.cloudflare.com/privacypolicy/"
-					rel="external noreferrer"
-					class="underline"
-				>
-					Cloudflare privacy policy
-				</a>.
-			</p>
-			<p>
-				Your analytics choice is stored in this browser for each site address until you change it or
-				clear the site's data. To withdraw consent, choose “Turn analytics off”. A tab running
-				measurements reloads when the saved choice is withdrawn.
-			</p>
-			<p>
-				<a href={contact} rel="noreferrer" class="underline">Contact Thomas Farfeleder</a> about privacy,
-				access to your data, correction or deletion. You can also contact your data protection authority.
-			</p>
-		{/if}
+		<p>
+			With consent, Cloudflare receives the page path, referring origin when available, browser and
+			device information, and performance timings. The optional reports omit conversion text and URL
+			query strings. Cloudflare says its analytics service discards the IP address after receiving
+			the request. Cloudflare may process data in another country. It documents seven days of
+			unsampled data and a six-month reporting window.
+			<a
+				href="https://developers.cloudflare.com/speed/observatory/rum-beacon/"
+				rel="external noreferrer"
+				class="underline"
+			>
+				What Cloudflare measures
+			</a>
+			·
+			<a
+				href="https://www.cloudflare.com/privacypolicy/"
+				rel="external noreferrer"
+				class="underline"
+			>
+				Cloudflare privacy policy
+			</a>
+			·
+			<a
+				href="https://www.cloudflare.com/cloudflare-customer-dpa/"
+				rel="external noreferrer"
+				class="underline"
+			>
+				International transfer safeguards
+			</a>.
+		</p>
+		<p>
+			Your analytics choice is stored in this browser for each site address until you change it or
+			clear the site's data. To withdraw consent, choose “Turn analytics off”. A tab running
+			measurements reloads when the saved choice is withdrawn. Withdrawal affects future
+			measurement.
+		</p>
+		<p>
+			<a href="mailto:privacy@universal-converter.org" rel="noreferrer" class="underline">
+				Contact Thomas Farfeleder
+			</a>
+			about privacy, access, correction, deletion, restriction, portability or objection where
+			applicable. You may lodge a complaint with your local authority or the
+			<a
+				href="https://dsb.gv.at/eingabe-an-die-dsb/beschwerde"
+				rel="external noreferrer"
+				class="underline"
+			>
+				Austrian Data Protection Authority
+			</a>.
+		</p>
 	</div>
 </details>

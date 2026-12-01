@@ -121,6 +121,6 @@
 				all sources &amp; licenses
 			</a>.
 		</p>
-		<PrivacySettings contact="mailto:privacy@universal-converter.org" />
+		<PrivacySettings />
 	</div>
 </footer>
