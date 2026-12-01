@@ -108,9 +108,9 @@
 		<div class="min-w-0">
 			{#if hasValue}
 				<div class="flex flex-wrap items-baseline gap-x-2">
-					<!-- Value and unit never part: a unit alone on the next line reads as a
-					     different row. Only the range note may wrap. -->
-					<span class="inline-flex items-baseline gap-x-2 whitespace-nowrap">
+					<!-- Keep the unit beside its value where space permits. Long decimals
+					     can wrap within their column without covering the row actions. -->
+					<span class="inline-flex max-w-full flex-wrap items-baseline gap-x-2 wrap-anywhere">
 						<span class="uc-num text-lg font-semibold tracking-tight" style="color:var(--text)">
 							{result.value}
 						</span>
