@@ -38,7 +38,7 @@ export interface ThemeStorage {
  */
 function browserStore(): ThemeStorage | undefined {
 	try {
-		return typeof localStorage === 'undefined' ? undefined : localStorage;
+		return globalThis.window?.localStorage;
 	} catch {
 		return undefined;
 	}

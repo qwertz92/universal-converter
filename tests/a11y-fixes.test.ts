@@ -11,7 +11,7 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import type { ConversionResult, ResultGroup } from '#lib/conversion/types.js';
@@ -193,24 +193,35 @@ describe('theme storage', () => {
 		expect(() => writeStored('dark', undefined)).not.toThrow();
 	});
 
-	it('survives a browser where reading `localStorage` itself throws', () => {
-		// Chrome with all cookies blocked throws a SecurityError on the property
-		// access, so `typeof localStorage` was never a guard. init() runs from
-		// the root layout, so that one throw took the whole page down.
-		const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-		Object.defineProperty(globalThis, 'localStorage', {
-			configurable: true,
-			get() {
-				throw new Error('SecurityError: access to storage is denied');
-			}
+	it('ignores a server runtime storage when no browser exists', () => {
+		const store = fakeStore({ 'uc-theme': 'dark' });
+		vi.stubGlobal('localStorage', store);
+		try {
+			expect(readStored()).toBe('system');
+			writeStored('light');
+			expect(store.getItem('uc-theme')).toBe('dark');
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it('survives a browser where reading localStorage itself throws', () => {
+		const blocked = vi.fn(() => {
+			throw new Error('SecurityError: access to storage is denied');
+		});
+		vi.stubGlobal('window', {
+			get localStorage() {
+				return blocked();
+			},
+			matchMedia: () => ({ matches: false, addEventListener: vi.fn() })
 		});
 		try {
 			expect(readStored()).toBe('system');
 			expect(() => writeStored('dark')).not.toThrow();
 			expect(() => theme.init()).not.toThrow();
+			expect(blocked).toHaveBeenCalled();
 		} finally {
-			if (original) Object.defineProperty(globalThis, 'localStorage', original);
-			else Reflect.deleteProperty(globalThis, 'localStorage');
+			vi.unstubAllGlobals();
 		}
 	});
 });
