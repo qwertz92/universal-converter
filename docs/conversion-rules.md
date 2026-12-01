@@ -311,12 +311,14 @@ question (§D "boe as physical barrel").
 
 ### C.4 [DECISION] Calorie and BTU definitions
 
-| Unit token | v0.1 meaning | Value | Exactness |
+| Unit token | Meaning | Value | Exactness |
 |---|---|---|---|
 | `cal`, `kcal` | **International Table (IT) calorie** | `1 cal_IT = 4.1868 J`; `1 kcal = 4186.8 J` | `standard_definition` |
 | `Cal`, `food Calorie`, `dietary calorie` | **alias → kcal** (IT) | `1 Cal = 1 kcal = 4186.8 J` | `standard_definition` |
 | `BTU`, `kBTU`, `MMBTU` | **International Table BTU** | `1 BTU_IT = 1055.05585262 J`; `1 MMBTU = 10⁶ BTU_IT` | `standard_definition` |
-| `therm` | **therm (US)** = 100 000 BTU_IT | `1 therm = 1.05505585262 × 10⁸ J` exactly (i.e. `10⁵ × 1055.05585262`) | `standard_definition` |
+| `therm` | **therm (IT BTU convention)** = 100 000 BTU_IT | `105 505 585.262 J` exactly | `standard_definition` |
+| `US therm`, `therm (US)` | **U.S. therm** | `105 480 400 J` exactly | `standard_definition` |
+| `EC therm`, `therm (EC)` | **European Community therm** | `105 506 000 J` exactly | `standard_definition` |
 | `quad` | `10¹⁵ BTU_IT` | — | `standard_definition` |
 
 **Justification.**
@@ -328,14 +330,11 @@ question (§D "boe as physical barrel").
 - **IT BTU (1055.05585262 J)** over thermochemical BTU (1054.35 J): same coherence
   argument; the IT BTU is the standard general-engineering value and underpins the
   `therm` and `quad`.
-- **`therm` = 100 000 BTU_IT**, labeled "therm (US)" after the definition EIA
-  states (100 000 Btu; `docs/research-notes.md` §3), read with this rulebook's own
-  IT BTU. The recorded sources describe the UK/EC therm through the same
-  100 000-Btu_IT chain and DESNZ's own tables agree with it
-  (1 therm = 0.105506 GJ = 29.30711 kWh), so no divergence between the two is
-  claimed here — a therm quoted from a source that pins a different BTU flavour
-  can differ slightly, which is why the unit's detail page states the chain used
-  rather than just the name.
+- The unqualified `therm` keeps the converter's existing IT BTU convention.
+  The explicit U.S. and EC therms use the separate factors in [NIST SP 811,
+  Appendix B.9, Energy](https://www.nist.gov/pml/special-publication-811/nist-guide-si-appendix-b-conversion-factors/nist-guide-si-appendix-b9).
+  Use the definition named by the bill or specification. The aliases
+  `dekatherm` and `dth` mean the IT-based MMBTU in this converter.
 
 **Alias rule.** "food calorie", "Calorie" (capital C), "dietary calorie",
 "nutritional calorie" all resolve to **kcal**. The parser records that an alias was

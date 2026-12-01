@@ -41,14 +41,14 @@
 			"input": "1 MMBTU",
 			"label": "1 MMBTU",
 			"category": "energy",
-			"notes": "Million BTU = 1 dekatherm. Common in gas markets."
+			"notes": "One million International Table BTU. Common in gas markets."
 		},
 		{
 			"id": "ex-1-therm",
 			"input": "1 therm",
 			"label": "1 therm",
 			"category": "energy",
-			"notes": "US therm = 100,000 BTU_IT (standard definition)."
+			"notes": "Unqualified therm = 100,000 IT BTU in this converter. Explicit US therm and EC therm use their separate definitions."
 		},
 		{
 			"id": "ex-1-toe",

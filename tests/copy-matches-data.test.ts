@@ -76,12 +76,4 @@ describe('copy does not describe figures the catalog has withdrawn', () => {
 		expect(learn).not.toMatch(/physical barrel'?s energy as a range/i);
 		expect(learn).not.toMatch(/estimated crude-energy figure/i);
 	});
-
-	it('no page claims a European therm differs from the US one', () => {
-		// The rulebook and units.json both put UK/EC therms through the same
-		// 100,000-Btu_IT chain and claim no divergence.
-		const learn = read('src/lib/content/learn-bodies.ts');
-		expect(learn).not.toMatch(/differs only at about the <code>10\^-5<\/code> level/i);
-		expect(learn).not.toMatch(/European therm[^.]{0,60}10\^-5/i);
-	});
 });

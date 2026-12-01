@@ -14,12 +14,12 @@
 			"title": "Guide for the Use of the International System of Units (SI), NIST Special Publication 811 (2008 edition)",
 			"publisher": "National Institute of Standards and Technology (NIST), US Dept. of Commerce",
 			"url": "https://www.nist.gov/pml/special-publication-811",
-			"retrieved_at": "2026-07-04",
+			"retrieved_at": "2026-12-01",
 			"publication_year": 2008,
 			"license": "US federal government work — public domain, freely citable and reusable",
 			"type": "standards-body",
 			"reliability": "Very high — the canonical US reference for SI usage and exact conversion factors. Defines BTU_IT (1.05505585262 kJ), cal_IT (4.1868 J), cal_th (4.184 J), the avoirdupois pound, US/imperial gallon and cubic foot. 2008 edition not yet updated for the 2019 SI redefinition (NIST's own note), which does not affect the mechanical conversion factors used here.",
-			"notes": "Appendix B lists the exact conversion factors used for lb, gallons, ft^3, cal_IT and BTU_IT. DOI 10.6028/NIST.SP.811e2008. PDF mirror: https://physics.nist.gov/cuu/pdf/sp811.pdf"
+			"notes": "Appendix B lists the exact conversion factors used for lb, gallons, ft^3, cal_IT and BTU_IT, plus distinct U.S. and EC therm values. See Appendix B.9 Energy: https://www.nist.gov/pml/special-publication-811/nist-guide-si-appendix-b-conversion-factors/nist-guide-si-appendix-b9 . DOI 10.6028/NIST.SP.811e2008. PDF mirror: https://physics.nist.gov/cuu/pdf/sp811.pdf"
 		},
 		{
 			"id": "iea-unit-conventions",

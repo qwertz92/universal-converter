@@ -119,6 +119,12 @@
 /units/terajoules /units/terajoule 308
 /units/terawatt-hours /units/terawatt_hour 308
 /units/terawatts /units/terawatt 308
+/units/therm-ec /units/ec_therm 308
+/units/therm-it /units/therm 308
+/units/therm-us /units/us_therm 308
+/units/therm_ec /units/ec_therm 308
+/units/therm_it /units/therm 308
+/units/therm_us /units/us_therm 308
 /units/therms /units/therm 308
 /units/toes /units/toe 308
 /units/tonnes /units/tonne 308

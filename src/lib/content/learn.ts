@@ -67,11 +67,12 @@ export const LEARN_TOPICS: LearnTopic[] = [
 	{
 		slug: 'what-is-a-therm',
 		title: 'What is a therm?',
-		summary: 'A therm is 100,000 BTU — a billing unit for natural gas, defined by convention.',
-		example: '1 therm',
-		relatedUnits: ['therm', 'btu', 'mmbtu'],
-		sources: ['spec-conversion-rules'],
-		appliesToUnits: ['therm']
+		summary:
+			'A natural-gas energy unit with several definitions. Convert the U.S., EC or International Table BTU therm.',
+		example: '1 therm to kWh',
+		relatedUnits: ['therm', 'us_therm', 'ec_therm', 'btu', 'mmbtu'],
+		sources: ['nist-sp811', 'spec-conversion-rules'],
+		appliesToUnits: ['therm', 'us_therm', 'ec_therm']
 	},
 	{
 		slug: 'what-is-a-barrel',

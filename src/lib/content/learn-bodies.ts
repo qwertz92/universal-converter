@@ -59,21 +59,18 @@ export const LEARN_BODIES = new Map<string, string>(
 <h2>IT versus thermochemical BTU</h2>
 <p>The main alternative is the <em>thermochemical</em> BTU, which is very slightly smaller than the IT BTU. The tool deliberately does not mix the two: it uses the IT BTU throughout so that the BTU, the <a href="/learn/what-is-a-therm">therm</a> and the quad all cohere and chained conversions never pick up incoherent factors. The difference between the two BTU definitions is tiny — comparable to the roughly 0.07% gap between the IT and thermochemical calorie — but silently mixing them would still produce subtly wrong results, so a single labeled convention is chosen instead.</p>
 <h2>Bigger multiples</h2>
-<p>Built on the IT BTU are the larger units used in gas billing and national energy statistics: the <a href="/learn/what-is-a-therm">therm</a> (100,000 BTU), the MMBTU (a million BTU, = 10 therms), and the quad (<code>10^15 BTU_IT</code>) used for whole-country energy budgets. Because all of these share the same BTU definition, converting among them is exact and consistent.</p>`,
+<p>The converter uses IT BTU for MMBTU (one million BTU), the quad (<code>10^15 BTU_IT</code>) and the unqualified <a href="/learn/what-is-a-therm">therm</a> (100,000 IT BTU). On this basis, one MMBTU equals ten unqualified therms. The U.S. and EC therms each have a separate defined value.</p>`,
 
-		'what-is-a-therm': `<p>The therm is a unit of energy you will meet mainly on natural-gas bills. It exists for convenience in billing, not because it corresponds to anything fundamental in physics — it is a convention layered on top of the <a href="/learn/btu-and-mmbtu">British thermal unit</a>.</p>
-<h2>The definition</h2>
-<p>The tool uses the <strong>US therm</strong>, defined as:</p>
+		'what-is-a-therm': `<p>A therm measures energy and is commonly used on U.S. natural-gas bills. To convert a bill or a technical specification, use the definition it gives.</p>
+<h2>Which therm does the converter use?</h2>
 <ul>
-<li><code>1 therm = 100,000 BTU_IT</code></li>
-<li><code>≈ 1.0550559 × 10^8 J</code> (that is <code>10^5 × 1055.05585262 J</code>)</li>
-<li><code>= 0.1 MMBTU</code> (one tenth of a million BTU)</li>
+<li><code>therm</code> uses exactly 100,000 International Table BTU, or <code>105.505585262 MJ</code>. <a href="/convert?q=1%20therm%20to%20kWh">Convert 1 therm to kWh</a> (about 29.3071 kWh).</li>
+<li><code>US therm</code> uses the U.S. gas-industry definition, exactly <code>105.4804 MJ</code>. <a href="/convert?q=1%20US%20therm%20to%20kWh">Convert 1 U.S. therm to kWh</a> (about 29.3001 kWh).</li>
+<li><code>EC therm</code> uses the European Community definition, exactly <code>105.506 MJ</code>. <a href="/convert?q=1%20EC%20therm%20to%20kWh">Convert 1 EC therm to kWh</a> (about 29.3072 kWh).</li>
 </ul>
-<p>Because the therm is built directly on the IT BTU, converting a therm to <a href="/units/btu">BTU</a>, <a href="/units/mmbtu">MMBTU</a> or joules is <strong>exact</strong> — the number is fixed by convention, not measured.</p>
-<h2>A billing unit, not a physical constant</h2>
-<p>The therm rounds off to a tidy hundred-thousand BTU precisely because it was designed as a billing unit. That tidiness is a matter of convention, not physics: there is nothing in nature that prefers 100,000 BTU. The tool labels the therm as a defined convention. Both the US and the UK/EC therm are defined through the same chain — 100,000 British thermal units on the International Table definition — so this catalog claims no divergence between them; an earlier version of this page asserted one at the 10^-5 level, which nothing in the source ledger supports.</p>
-<h2>Why a therm is not the same as "a therm of gas"</h2>
-<p>A therm is an amount of <em>energy</em>. Your gas meter, however, measures <em>volume</em> (cubic metres or cubic feet), and the supplier multiplies that volume by a calorific value to arrive at the energy you are billed for. So converting the gas volume on your meter into therms is not the exact operation that converting therms to BTU is — it depends on the gas composition and on reference conditions, and it can never reproduce your bill exactly. See <a href="/learn/natural-gas-m3-to-kwh">natural gas: m³ to kWh</a> for why that volume-to-energy step is always an estimate, and <a href="/units/therm">the therm unit page</a> for the exact energy-unit conversions.</p>`,
+<p>One unqualified therm also equals <code>0.1 MMBTU</code> because both use the same <a href="/learn/btu-and-mmbtu">International Table BTU</a>. See the <a href="https://www.nist.gov/pml/special-publication-811/nist-guide-si-appendix-b-conversion-factors/nist-guide-si-appendix-b9">NIST energy-unit table</a> for the U.S. and EC definitions.</p>
+<h2>From gas-meter volume to energy</h2>
+<p>A gas meter measures volume, usually in cubic metres or cubic feet. Converting that reading to therms requires the gas's calorific value and the applicable reference conditions. Converting energy already stated in therms to kWh uses the fixed factor for that therm. See <a href="/learn/natural-gas-m3-to-kwh">natural gas: m³ to kWh</a> for the volume-to-energy calculation.</p>`,
 
 		'what-is-a-barrel': `<p>The oil barrel is a <strong>volume</strong> unit — nothing more. It is a common source of confusion precisely because people slide from "a barrel of oil" (a volume) to "the energy in a barrel of oil" (a completely different, estimated quantity). The tool keeps these strictly apart.</p>
 <h2>The exact definition</h2>

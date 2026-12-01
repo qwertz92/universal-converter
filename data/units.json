@@ -238,21 +238,65 @@
 			"is_exact": true,
 			"exactness": "standard_definition",
 			"system": "convention",
-			"notes": "1 MMBTU = 10^6 BTU_IT (derived from the NIST SP 811 IT BTU). Equals one US dekatherm (10 therms).",
+			"notes": "1 MMBTU = 10^6 BTU_IT (NIST SP 811). 'Dekatherm' and 'dth' are accepted as natural-gas market shorthand for MMBTU. Ten legal U.S. therms use a different energy factor.",
 			"source_refs": ["nist-sp811", "spec-conversion-rules"]
 		},
 		{
 			"id": "therm",
 			"dimension": "energy",
 			"symbols": ["therm"],
-			"names": ["therm (US)", "US therm"],
-			"aliases": ["therms", "therm"],
+			"names": ["therm (IT BTU convention)"],
+			"aliases": ["therms", "IT therm", "therm (IT)", "therm-it", "therm_it"],
 			"to_base_factor": "105505585.262",
 			"is_exact": true,
 			"exactness": "standard_definition",
 			"system": "convention",
-			"notes": "The therm here is 100,000 BTU (International Table definition), or exactly 1.05505585262 × 10⁸ joules — derived from the IT BTU value published in NIST Special Publication 811. It is labeled 'therm (US)' after the US definition (EIA: 1 therm = 100,000 Btu). DESNZ's 2025 conversion tables give a matching derived figure: 1 therm = 0.105506 GJ = 29.30711 kWh, and describe the UK/EC therm through the same 100,000-Btu chain. A therm quoted from a source that pins a different flavour of BTU can differ slightly, so the chain used is stated here rather than left to the name.",
-			"source_refs": ["nist-sp811", "uk-desnz-ghg-2025", "spec-conversion-rules"]
+			"notes": "The unqualified therm in this converter is exactly 100,000 International Table BTU, or 105.505585262 MJ. Use the explicit U.S. therm or EC therm for their own defined factors.",
+			"source_refs": ["nist-sp811", "spec-conversion-rules"]
+		},
+		{
+			"id": "us_therm",
+			"dimension": "energy",
+			"symbols": ["therm (US)"],
+			"names": ["US therm"],
+			"aliases": [
+				"US therms",
+				"U.S. therm",
+				"U.S. therms",
+				"therm (U.S.)",
+				"therm US",
+				"therm-us",
+				"therm_us",
+				"us-therm"
+			],
+			"to_base_factor": "105480400",
+			"is_exact": true,
+			"exactness": "standard_definition",
+			"system": "convention",
+			"notes": "The legal U.S. therm equals 105,480,400 joules (105.4804 MJ), as recorded in NIST SP 811 Appendix B and the Federal Register of July 27, 1968.",
+			"source_refs": ["nist-sp811"]
+		},
+		{
+			"id": "ec_therm",
+			"dimension": "energy",
+			"symbols": ["therm (EC)"],
+			"names": ["EC therm"],
+			"aliases": [
+				"EC therms",
+				"EU therm",
+				"EU therms",
+				"therm EC",
+				"European Community therm",
+				"therm-ec",
+				"therm_ec",
+				"ec-therm"
+			],
+			"to_base_factor": "105506000",
+			"is_exact": true,
+			"exactness": "standard_definition",
+			"system": "convention",
+			"notes": "The European Community therm equals 105,506,000 joules (105.506 MJ), as recorded in NIST SP 811 Appendix B. Council Directive 80/181/EEC lists this value in its annex.",
+			"source_refs": ["nist-sp811"]
 		},
 		{
 			"id": "quad",

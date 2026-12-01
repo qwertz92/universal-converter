@@ -29,7 +29,7 @@ beyond the definition itself. They carry exactness `exact` or `standard_definiti
   `1 toe = 41.868 GJ`, `1 tce = 29.3076 GJ`,
   `1 boe = 5.8 MMBTU ≈ 6.1 GJ` (US convention — see §4),
   `1 cal_IT = 4.1868 J`, `1 BTU_IT = 1055.05585262 J`,
-  `1 therm(US) = 10⁵ BTU_IT`, `1 quad = 10¹⁵ BTU_IT`.
+  `1 unqualified therm = 10⁵ BTU_IT`, `1 quad = 10¹⁵ BTU_IT`. The current catalog also supports the U.S. therm (105.4804 MJ) and EC therm (105.506 MJ).
 - **Power × time arithmetic** once a time is supplied: `2 kW × 3 h = 6 kWh`
   (the arithmetic is exact; the *inputs'* precision still bounds the displayed
   result).
