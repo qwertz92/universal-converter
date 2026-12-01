@@ -1,8 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
 	BEACON_URL,
 	CONSENT_KEY,
-	beaconOptions,
+	BEACON_OPTIONS,
 	isAnalyticsOrigin,
 	isOriginReferrer,
 	readConsent,
@@ -14,14 +15,19 @@ describe('analytics consent', () => {
 		'permits only the HTTPS production origin %s',
 		(origin) => {
 			expect(isAnalyticsOrigin(origin)).toBe(true);
-			expect(beaconOptions(origin)).toEqual({
-				token: 'b6d8e5eb1d894ac496700a0af0696e1a',
-				spa: false,
-				send: { to: `${origin}/cdn-cgi/rum` }
-			});
-			expect(BEACON_URL).toBe('https://static.cloudflareinsights.com/beacon.min.js');
 		}
 	);
+
+	it('permits only the official manual beacon and collector paths in the deployed policy', () => {
+		const headers = readFileSync('_headers', 'utf8');
+		expect(BEACON_URL).toBe('https://static.cloudflareinsights.com/beacon.min.js');
+		expect(BEACON_OPTIONS).toEqual({
+			token: 'b6d8e5eb1d894ac496700a0af0696e1a',
+			spa: false
+		});
+		expect(headers).toContain(`script-src 'self' 'unsafe-inline' ${BEACON_URL};`);
+		expect(headers).toContain("connect-src 'self' https://cloudflareinsights.com/cdn-cgi/rum;");
+	});
 
 	it.each([
 		'http://universal-converter.org',

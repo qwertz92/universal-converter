@@ -144,9 +144,9 @@ After any deploy (automatic or manual), spot-check:
 
 ## Optional page measurements
 
-Keep automatic beacon injection disabled for the Pages project and Cloudflare Web Analytics site. The production footer loads the official beacon only after the visitor opts in. The content security policy permits the single script path on `static.cloudflareinsights.com`. It sends to `/cdn-cgi/rum` on the same origin. The referrer policy limits the HTTP referrer to the origin.
+Keep automatic beacon injection disabled for the Pages project and Cloudflare Web Analytics site. The production footer loads the official beacon only after the visitor opts in. The content security policy permits the single script path on `static.cloudflareinsights.com`. The only external connection allowed is [the manual collector](https://developers.cloudflare.com/web-analytics/faq/) at `https://cloudflareinsights.com/cdn-cgi/rum`. Using the same path on this site returned HTTP 404 with automatic injection disabled. The referrer policy limits the HTTP referrer to the origin.
 
-To verify a release, open a fresh browser profile on the production domain. In the network panel check that the beacon is absent, allow analytics in the footer, and look for the script load and a successful POST to `/cdn-cgi/rum`. Turn analytics off and reload to verify withdrawal. Cloudflare Web Analytics counts consenting browser traffic subject to browser blocking and sampling. Edge HTML request counts cover a different population and can include bots. The site does not send converter input as a custom analytics event.
+To verify a release, open a fresh browser profile on the production domain. In the network panel check that the beacon is absent, allow analytics in the footer, and look for the script load and a successful POST to `https://cloudflareinsights.com/cdn-cgi/rum`. Turn analytics off and reload to verify withdrawal. Cloudflare Web Analytics counts consenting browser traffic subject to browser blocking and sampling. Edge HTML request counts cover a different population and can include bots. The site does not send converter input as a custom analytics event.
 
 ## Rollbacks
 

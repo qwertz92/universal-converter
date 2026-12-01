@@ -2,7 +2,9 @@ export type AnalyticsConsent = 'allowed' | 'declined';
 
 export const CONSENT_KEY = 'uc-analytics-consent-v1';
 export const BEACON_URL = 'https://static.cloudflareinsights.com/beacon.min.js';
-const SITE_TOKEN = 'b6d8e5eb1d894ac496700a0af0696e1a';
+// The manual beacon selects Cloudflare's collector by default. SPA navigation
+// can expose an unknown path before SvelteKit recognises a 404.
+export const BEACON_OPTIONS = { token: 'b6d8e5eb1d894ac496700a0af0696e1a', spa: false };
 
 type ConsentStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
@@ -60,15 +62,6 @@ export function isOriginReferrer(referrer: string): boolean {
 	}
 }
 
-export function beaconOptions(origin: string) {
-	return {
-		token: SITE_TOKEN,
-		// The beacon sees SPA destinations before SvelteKit knows whether they exist.
-		spa: false,
-		send: { to: `${origin}/cdn-cgi/rum` }
-	};
-}
-
 export function startBeacon(): HTMLScriptElement | undefined {
 	const { origin } = window.location;
 	if (!isAnalyticsOrigin(origin) || !isOriginReferrer(document.referrer)) return undefined;
@@ -76,7 +69,7 @@ export function startBeacon(): HTMLScriptElement | undefined {
 	script.type = 'module';
 	script.src = BEACON_URL;
 	script.referrerPolicy = 'no-referrer';
-	script.dataset.cfBeacon = JSON.stringify(beaconOptions(origin));
+	script.dataset.cfBeacon = JSON.stringify(BEACON_OPTIONS);
 	document.head.appendChild(script);
 	return script;
 }
