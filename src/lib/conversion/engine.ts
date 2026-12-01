@@ -440,7 +440,7 @@ export function createConverter(data: DataBundle): Converter {
 				fuel &&
 				!isElectricity(fuel) &&
 				(target.dimension === 'mass' || target.dimension === 'volume');
-			const targetsFuelEmissions = fuel && isEmissionMass(target.dimension);
+			const targetsFuelEmissions = isEmissionMass(target.dimension);
 			if (!hasPowerEnergy && (targetsEnergy || targetsFuelAmount || targetsFuelEmissions)) {
 				const input = `${value} ${unitLabel(from)}${fuel ? ` ${fuel.names[0]}` : ''}`;
 				builder.add({
@@ -479,11 +479,9 @@ export function createConverter(data: DataBundle): Converter {
 
 		const inputUnit = hasPowerEnergy ? (units.get('kilowatt_hour') ?? from) : from;
 		const inputDimension = inputUnit.dimension;
-		const bridgeable =
-			(!fuel || !isElectricity(fuel)) &&
-			BRIDGEABLE_VIA_FUEL.has(inputDimension) &&
-			BRIDGEABLE_VIA_FUEL.has(target.dimension);
-		if (bridgeable && !fuel) {
+		const materialInput = BRIDGEABLE_VIA_FUEL.has(inputDimension);
+		const materialTarget = BRIDGEABLE_VIA_FUEL.has(target.dimension);
+		if (!fuel && materialInput && (materialTarget || isEmissionMass(target.dimension))) {
 			builder.add({
 				value: null,
 				raw: null,
@@ -491,7 +489,7 @@ export function createConverter(data: DataBundle): Converter {
 				unit_label: unitLabel(target),
 				category: primaryGroupFor(target.dimension),
 				exactness: 'context_required',
-				explanation: `${unitLabel(inputUnit)} → ${unitLabel(target)} depends on the material: a litre of diesel and a litre of water differ. Pick a fuel and this becomes answerable.`,
+				explanation: `${unitLabel(inputUnit)} → ${unitLabel(target)} depends on the material. Choose the fuel or energy source to see its available factors.`,
 				missing: ['fuel'],
 				assumptions: [],
 				warnings: [],
@@ -499,7 +497,7 @@ export function createConverter(data: DataBundle): Converter {
 			});
 			return;
 		}
-		if (bridgeable && fuel) {
+		if (fuel && !isElectricity(fuel) && materialInput && materialTarget) {
 			const materialKind =
 				inputDimension === 'mass' || target.dimension === 'mass' ? 'per_mass' : 'per_volume';
 			const otherKind = materialKind === 'per_mass' ? 'per_volume' : 'per_mass';

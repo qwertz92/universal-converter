@@ -117,12 +117,17 @@ describe('explicit conversion targets', () => {
 		expect(s.target?.resolved).toBe(false);
 	});
 
-	it('a target with no physical path is refused, not bridged ("1 kWh to kg CO2")', () => {
-		const s = set('1 kWh to tCO2');
-		const row = s.groups.flatMap((g) => g.results).find((r) => r.is_target);
-		expect(row?.exactness).toBe('unsupported');
-		expect(row?.explanation).toMatch(/no conversion path/i);
-	});
+	it.each(['1 kWh to tCO2', '1 kW for 1 h to kg CO2e', '10 L to kg CO2'])(
+		'%s asks which fuel supplied the energy or material',
+		(query) => {
+			const row = set(query)
+				.groups.flatMap((g) => g.results)
+				.find((r) => r.is_target);
+			expect(row?.exactness).toBe('context_required');
+			expect(row?.missing).toEqual(['fuel']);
+			expect(row?.value).toBeNull();
+		}
+	);
 
 	it('a CO2 → CO2e target gets the specific reason, not the generic refusal', () => {
 		const s = set('1 tCO2 to tCO2e');
