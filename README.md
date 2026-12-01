@@ -159,7 +159,7 @@ Honest scope of what's exact vs. estimated vs. refused:
 
 ## Status
 
-Version 0.5.0 adds EU-27 grid factors for 2022–2025 from the EEA's original electricity generation series. The calculator also derives fuel volume and combustion emissions from energy, and can apply a grid factor to electrical power over a stated duration. Each result shows its metric, assumptions and sources. See the [changelog](CHANGELOG.md) for all changes.
+Version 0.6.0 supports three therm definitions. Choose the convention printed on your bill or specification and open the matching calculation from the therm guide. Optional Cloudflare page measurements are off until a visitor enables them in the footer. Calculation results and errors link to a voluntary issue form. See the [changelog](CHANGELOG.md) for all changes.
 
 The guided form and free-text input use the same conversion engine as the [public JSON API](docs/api.md). Share a calculation by URL, save it in this browser, or export the result with its sources as JSON or CSV. The [accuracy notes](docs/accuracy-and-limitations.md) describe the limits of each calculation.
 

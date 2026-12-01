@@ -3,6 +3,13 @@
 All notable changes to Universal Converter. Versioning follows semver
 (pre-1.0: minor bumps may include behavior changes; they are listed here).
 
+## 0.6.0 — 2026-12-01
+
+- Visitors can opt into Cloudflare page and performance measurements from the footer and withdraw their choice there. The converter works with either choice.
+- The therm guide distinguishes the 100,000 IT BTU convention from the legal U.S. and EC definitions. Its examples open the matching calculation in kWh. The converter supports all three variants explicitly.
+- Visitors can voluntarily report a calculation issue from the results or an error. Reports open an empty public GitHub form.
+- Pinned the development runtime's WebSocket dependency to a patched 8.x release (GHSA-37g9-w4hg-h9qr). Remove the override when all Wrangler and Miniflare dependency branches resolve to a patched release on their own.
+
 ## 0.5.0 — 2026-12-01
 
 ### Added
