@@ -141,11 +141,16 @@ describe('the fuel form offers exactly the targets the engine can answer', () =>
 		expect(ids).toContain('pound');
 		expect(ids).toContain('therm');
 	});
-	it('10 kWh of diesel has no litre figure', () => {
+	it('offers litres for diesel energy when a cited density is available', () => {
 		const ids = answerableTargets('kilowatt_hour', 'diesel', candidates, units, fuels, convert).map(
 			(u) => u.id
 		);
-		expect(ids).not.toContain('liter');
+		expect(ids).toContain('liter');
+		expect(
+			answerableTargets('kilowatt_hour', 'crude-oil', candidates, units, fuels, convert).map(
+				(u) => u.id
+			)
+		).not.toContain('liter');
 	});
 });
 
