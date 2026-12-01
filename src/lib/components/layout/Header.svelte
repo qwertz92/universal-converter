@@ -51,6 +51,13 @@
 		if (menuOpen && e.target instanceof Node && !headerEl?.contains(e.target)) menuOpen = false;
 	}
 
+	// When Tab moves into the page, the menu must stop covering the focused content.
+	function onHeaderFocusout(e: FocusEvent) {
+		if (menuOpen && e.relatedTarget instanceof Node && !headerEl?.contains(e.relatedTarget)) {
+			menuOpen = false;
+		}
+	}
+
 	// The panel the toggle claims to expand. Derived per instance rather than
 	// written as a literal so it stays unique even if a page ever mounts a second
 	// header — a repeated id silently rewires the relationship to the wrong menu.
@@ -75,13 +82,17 @@
 
 <header
 	bind:this={headerEl}
+	onfocusout={onHeaderFocusout}
 	class="sticky top-0 z-40 border-b backdrop-blur"
 	style="border-color:var(--border);background-color:color-mix(in srgb, var(--bg) 88%, transparent)"
 >
-	<div class="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:px-6">
-		<a href={resolve('/')} class="group flex items-center gap-2.5 font-semibold tracking-tight">
+	<div class="mx-auto flex min-h-16 max-w-6xl items-center gap-2 px-3 sm:gap-3 sm:px-6">
+		<a
+			href={resolve('/')}
+			class="flex min-h-11 min-w-0 items-center gap-2 font-semibold tracking-tight sm:gap-2.5"
+		>
 			<span
-				class="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--accent-contrast)]"
+				class="flex size-8 shrink-0 items-center justify-center rounded-lg text-[var(--accent-contrast)]"
 				style="background:var(--accent)"
 				aria-hidden="true"
 			>
@@ -95,14 +106,14 @@
 					/>
 				</svg>
 			</span>
-			<span class="text-[0.98rem] whitespace-nowrap">Universal Converter</span>
+			<span class="text-[0.98rem] leading-tight wrap-anywhere">Universal Converter</span>
 		</a>
 
 		<nav class="ml-auto hidden items-center gap-1 lg:flex" aria-label="Primary">
 			{#each links as link (link.href)}
 				<a
 					href={resolve(link.href)}
-					class="rounded-lg border-b-2 px-3 py-2 text-sm font-medium transition-colors hover:bg-[var(--surface-2)]"
+					class="flex min-h-11 items-center rounded-lg border-b-2 px-3 py-2 text-sm font-medium transition-colors hover:bg-[var(--surface-2)]"
 					style={isActive(link.href)
 						? 'color:var(--accent);border-color:var(--accent)'
 						: 'color:var(--text-muted);border-color:transparent'}
@@ -113,12 +124,12 @@
 			{/each}
 		</nav>
 
-		<div class="ml-auto flex items-center gap-2 lg:ml-2">
+		<div class="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2 lg:ml-2">
 			<ThemeToggle />
 			<button
 				type="button"
 				bind:this={menuButtonEl}
-				class="inline-flex h-10 w-10 items-center justify-center rounded-lg border lg:hidden"
+				class="inline-flex size-11 items-center justify-center rounded-lg border lg:hidden"
 				style="border-color:var(--border)"
 				aria-label="Toggle navigation menu"
 				aria-expanded={menuOpen}
@@ -150,14 +161,14 @@
 		<nav
 			id={menuId}
 			bind:this={menuPanelEl}
-			class="absolute top-full right-0 left-0 z-40 border-t px-4 pb-3 shadow-lg lg:hidden"
+			class="absolute top-full right-0 left-0 z-40 max-h-[calc(100dvh-4rem)] overflow-y-auto border-t px-3 pb-3 shadow-lg sm:px-6 lg:hidden"
 			style="border-color:var(--border);background:var(--bg)"
 			aria-label="Primary mobile"
 		>
 			{#each links as link (link.href)}
 				<a
 					href={resolve(link.href)}
-					class="block rounded-lg px-3 py-2.5 text-sm font-medium"
+					class="flex min-h-11 items-center rounded-lg px-3 py-2.5 text-sm font-medium"
 					style={isActive(link.href)
 						? 'color:var(--accent);background-color:var(--surface-2)'
 						: 'color:var(--text-muted)'}

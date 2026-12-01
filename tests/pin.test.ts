@@ -30,6 +30,11 @@ describe('applyPin fills the gap', () => {
 		expect(apply('-3', { from: 'liter' }).text).toBe('-3 L');
 	});
 
+	it('accepts scientific notation wherever a bare value can use the pin', () => {
+		expect(apply('2.5e-3', { from: 'liter' }).text).toBe('2.5e-3 L');
+		expect(apply('2e-', { from: 'liter' }).usedFrom).toBe(false);
+	});
+
 	it('a pinned target is appended when the query has none', () => {
 		const r = apply('5 kWh', { to: 'megajoule' });
 		expect(r.text).toBe('5 kWh to MJ');

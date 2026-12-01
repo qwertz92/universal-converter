@@ -122,6 +122,30 @@ export function unitToken(unit: Unit): string {
 	return unit.symbols[0] ?? unit.names[0];
 }
 
+/** Write the picked fuel before the optional clauses of the parsed query. */
+export function composeFuelPick(q: ParsedQuery, fuel: Fuel, units: Unit[]): string | undefined {
+	if (q.fuel_id) return undefined;
+	const source = units.find((unit) => unit.id === q.unit_id);
+	const target = units.find((unit) => unit.id === q.target_unit_id);
+	const time = units.find((unit) => unit.id === q.time?.unit_id);
+	const priceUnit = units.find((unit) => unit.id === q.price?.per_unit_id);
+	if (!source || (q.target_unit_id && !target) || (q.time && !time) || (q.price && !priceUnit)) {
+		return undefined;
+	}
+
+	const parts = [`${q.value} ${unitToken(source)} ${fuel.names[0]}`];
+	if (target) parts.push(`to ${unitToken(target)}`);
+	if (q.time && time) parts.push(`for ${q.time.value} ${unitToken(time)}`);
+	if (q.price && priceUnit) {
+		parts.push(`at ${q.price.amount} ${q.price.currency}/${unitToken(priceUnit)}`);
+	}
+	if (q.efficiency) {
+		const qualifier = q.efficiency.kind === 'percent' ? ' efficiency' : '';
+		parts.push(`at ${q.efficiency.label}${qualifier}`);
+	}
+	return parts.join(' ');
+}
+
 /**
  * A typed amount the parser will accept: digits with one decimal separator,
  * a leading separator (".5") and an exponent ("1e3", as a shared link may

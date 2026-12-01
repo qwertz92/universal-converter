@@ -31,11 +31,13 @@
 	import {
 		clearRecent,
 		clearSaved,
+		createHistoryStore,
 		pushRecent,
 		readRecent,
 		readSaved,
 		save as saveQuery,
 		unsave as unsaveQuery,
+		type HistoryEntry,
 		type SavedEntry
 	} from '#lib/ui/history.js';
 	import { applyPin, decodePin, encodePin, type Pin } from '#lib/ui/pin.js';
@@ -48,7 +50,13 @@
 	import QuickExamples from './QuickExamples.svelte';
 	import GuidedForm from './GuidedForm.svelte';
 	import { nextRadioIndex } from '#lib/ui/radio-keys.js';
-	import { composeQuery, defaultState, stateFromQuery, type GuidedState } from '#lib/ui/guided.js';
+	import {
+		composeFuelPick,
+		composeQuery,
+		defaultState,
+		stateFromQuery,
+		type GuidedState
+	} from '#lib/ui/guided.js';
 	import ResultSet from '#lib/components/results/ResultSet.svelte';
 	import ParseErrorNote from '#lib/components/results/ParseErrorNote.svelte';
 	import Combobox, { type ComboOption } from '#lib/components/search/Combobox.svelte';
@@ -108,10 +116,9 @@
 	}
 
 	let resultSet = $state<ConversionResultSet | null>(null);
+	let currentHistory = $state<HistoryEntry>();
 	let parseError = $state<ParseError | null>(null);
 
-	// For a context_required "pick a fuel" prompt: remember what the user picked.
-	let pickedFuelId = $state<string | undefined>(undefined);
 	let fuelPickQuery = $state('');
 
 	// Pinned units: "iterate mode". A pin lets a bare number be a whole query,
@@ -170,10 +177,11 @@
 	}
 
 	// ---- conversion -----------------------------------------------------------
-	function runConversion(text: string): void {
+	function runConversion(text: string): HistoryEntry | undefined {
 		// Any conversion supersedes a keystroke still waiting in the debounce —
 		// otherwise the queued older text would overwrite this result.
 		debouncedRun.cancel();
+		currentHistory = undefined;
 		const trimmed = text.trim();
 		if (trimmed === '') {
 			resultSet = null;
@@ -183,24 +191,22 @@
 		const conv = engine();
 		// Fill in a pinned unit/target first, so "5" becomes the query it stands
 		// for before anything else looks at it.
-		let effective = effectiveQuery(trimmed).text;
-		// If the user picked a fuel to satisfy a context prompt, append it — but only
-		// when the base query doesn't already carry a fuel (avoid double material).
-		if (pickedFuelId) {
-			const parsed = conv.parse(effective);
-			if (parsed.ok && !parsed.query.fuel_id) {
-				const f = fuels.find((x) => x.id === pickedFuelId);
-				if (f) effective = `${effective} ${f.names[0]}`;
-			}
-		}
-		const out = conv.convertText(effective, { basis, ...gridParts(grid) });
+		const effective = effectiveQuery(trimmed).text;
+		const { region, year } = gridParts(grid);
+		const out = conv.convertText(effective, { basis, region, year });
 		if ('error' in out) {
 			parseError = out.error;
 			resultSet = null;
-		} else {
-			resultSet = out;
-			parseError = null;
+			return;
 		}
+		resultSet = out;
+		parseError = null;
+		const entry: HistoryEntry = { query: effective, basis };
+		if (out.input.fuel_id === 'electricity') {
+			entry.grid = region !== undefined && year !== undefined ? { region, year } : null;
+		}
+		currentHistory = entry;
+		return entry;
 	}
 
 	const debouncedRun = debounce((t: string) => runConversion(t), 260);
@@ -220,17 +226,14 @@
 		if (mode !== 'guided') return;
 		if (!composed) return; // keep the last answer (dimmed) while a field is incomplete
 		queryText = composed;
-		pickedFuelId = undefined;
-		runConversion(queryText);
+		const entry = runConversion(queryText);
 		pushUrl();
-		// A task tab's worked example is not something the reader asked for;
-		// only a query they changed goes into "recent".
-		if (composed !== composeQuery(defaultState(form.task), units, fuels)) rememberSoon(composed);
+		// Record edits, leaving task tabs' worked examples out of recent history.
+		if (entry && composed !== composeQuery(defaultState(form.task), units, fuels)) {
+			rememberSoon(entry);
+		}
 	}, 150);
-	// Takes the query it was scheduled for: reading queryText when it fires
-	// recorded a task tab's worked example if the tab was clicked within the
-	// delay after an edit.
-	const rememberSoon = debounce((text: string) => remember(text), 1500);
+	const rememberSoon = debounce((entry: HistoryEntry) => remember(entry), 1500);
 
 	// A typed query no form can hold ("100 kWh at 85% efficiency", a half-typed
 	// one) is kept here when switching to the guided mode, which then opens on
@@ -353,56 +356,40 @@
 		});
 	}
 
-	// Recently run conversions (browser-local only). Recorded on an explicit
-	// submit, never on every debounced keystroke — otherwise the list would fill
-	// up with half-typed fragments.
-	let recent = $state<string[]>([]);
+	let recent = $state<HistoryEntry[]>([]);
 	let saved = $state<SavedEntry[]>([]);
-	/**
-	 * Reaching localStorage is itself guarded, not just using it. With all
-	 * cookies blocked, Chrome throws on the property ACCESS — before any
-	 * getItem — so `window.localStorage` alone would take the page down for
-	 * anyone with strict privacy settings. The history module already tolerates
-	 * a store whose methods throw; this covers the step before that.
-	 */
-	const store = $derived.by<Storage | undefined>(() => {
-		if (!browser) return undefined;
+	const store = untrack(() => {
 		try {
-			return window.localStorage;
+			return createHistoryStore(browser ? window.localStorage : undefined);
 		} catch {
-			return undefined;
+			return createHistoryStore();
 		}
 	});
 
-	/**
-	 * Record the query the ENGINE ran, not the text that was typed.
-	 *
-	 * Under a pin, "5" is a complete query — but only while that pin is set.
-	 * Storing the bare "5" meant the history chip stopped working the moment the
-	 * pin changed or came off: clicking it answered "Got the value 5, but no
-	 * unit." A history entry has to stand on its own.
-	 */
-	function remember(text: string): void {
-		const effective = effectiveQuery(text);
-		const parsed = engine().parse(effective.text);
-		if (parsed.ok) recent = pushRecent(store, effective.text);
+	function remember(entry: HistoryEntry | undefined): void {
+		if (entry) recent = pushRecent(store, entry);
 	}
 
-	function runSaved(query: string): void {
-		heldText = undefined; // the reader chose another query
-		openQuery(query);
-		queryText = query;
-		pickedFuelId = undefined;
-		runConversion(query);
+	function runSaved(entry: HistoryEntry): void {
+		applyGuided.cancel();
+		rememberSoon.cancel();
+		heldText = undefined;
+		// A stored query already includes any units supplied by its original pin.
+		pin = {};
+		if (entry.basis) basis = entry.basis;
+		if (entry.grid !== undefined) {
+			grid = entry.grid ? `${entry.grid.region}|${entry.grid.year}` : '';
+		}
+		openQuery(entry.query);
+		queryText = entry.query;
+		remember(runConversion(queryText));
 		pushUrl();
-		remember(query);
 		revealResults();
 	}
 
 	function submit(): void {
-		runConversion(queryText);
+		remember(runConversion(queryText));
 		pushUrl();
-		remember(queryText);
 		revealResults();
 	}
 
@@ -424,18 +411,14 @@
 	}
 
 	function onInput(): void {
-		// Changing the query invalidates a prior fuel pick.
-		pickedFuelId = undefined;
 		debouncedRun(queryText);
 	}
 
 	function useExample(input: string): void {
 		heldText = undefined;
 		queryText = input;
-		pickedFuelId = undefined;
-		runConversion(input);
+		remember(runConversion(input));
 		pushUrl();
-		remember(input);
 		revealResults();
 	}
 
@@ -472,27 +455,19 @@
 	);
 
 	function onPickFuel(id: string | undefined): void {
-		pickedFuelId = id;
-		if (!id) return;
-		// Materialise the pick into the query text so the URL (and any shared
-		// link) carries the fuel — a pick that only lives in component state
-		// would silently vanish from the shareable state.
-		const f = fuels.find((x) => x.id === id);
-		const conv = engine();
-		const parsed = conv.parse(queryText.trim());
-		if (f && parsed.ok && !parsed.query.fuel_id) {
-			queryText = `${queryText.trim()} ${f.names[0]}`;
-			pickedFuelId = undefined; // the text now carries the fuel
-			// The guided form must say what is being answered: "1 kg" plus a
-			// picked fuel becomes the fuel form, so the next edit keeps the fuel.
-			if (mode === 'guided') {
-				const next = engine().parse(queryText);
-				const state = next.ok ? stateFromQuery(next.query) : undefined;
-				if (state) form = state;
-			}
-		}
-		runConversion(queryText);
-		pushUrl();
+		const fuel = fuels.find((item) => item.id === id);
+		const parsed = engine().parse(effectiveQuery(queryText).text);
+		if (!fuel || !parsed.ok) return;
+		const next = composeFuelPick(parsed.query, fuel, units);
+		if (!next) return;
+
+		applyGuided.cancel();
+		rememberSoon.cancel();
+		heldText = undefined;
+		fuelPickQuery = '';
+		openQuery(next);
+		queryText = next;
+		submit();
 	}
 
 	// ---- effects --------------------------------------------------------------
@@ -527,10 +502,8 @@
 			}
 			booted = true;
 			settled = true;
-			// The home page hides the converter while a shared ?q= link loads
-			// (src/routes/+page.svelte), because the prerendered HTML shows the
-			// worked example instead. Reveal it once the shared result is drawn.
-			if (document.documentElement.dataset.ucShared !== undefined) {
+			// Reveal the conversion after the shared query has been rendered.
+			if (syncUrl && document.documentElement.dataset.ucShared !== undefined) {
 				void tick().then(() => delete document.documentElement.dataset.ucShared);
 			}
 		});
@@ -582,15 +555,37 @@
 		downloadFile(resultSetToCsv(resultSet), exportFilename(resultSet, 'csv'), 'text/csv');
 	}
 
-	/** Link to the same conversion on the public JSON API (draft). The base goes
-	 *  through resolve(); the search suffix is appended manually because the
-	 *  typed router models search-string suffixes for pages but not endpoints. */
+	// Use the query that produced the displayed result, including pinned units.
+	// resolve() supplies the endpoint path. Its route type cannot include search params.
 	const apiHref = $derived(
-		`${resolve('api/convert')}${buildQueryString({ q: queryText, basis, ...gridParts(grid) })}`
+		`${resolve('api/convert')}${buildQueryString({
+			q: resultSet?.input.original_input ?? queryText,
+			basis,
+			...gridParts(grid)
+		})}`
 	);
 </script>
 
-<div class="space-y-4">
+<svelte:head>
+	{#if syncUrl}
+		<!-- The prerendered example is unrelated to a shared query. Hide the
+		     example before paint and reveal the shared conversion when ready. -->
+		<script>
+			if (new URLSearchParams(location.search).get('q')?.trim()) {
+				document.documentElement.dataset.ucShared = '';
+			}
+		</script>
+	{/if}
+</svelte:head>
+
+<noscript>
+	<p class="mb-4 text-sm" style="color:var(--text-muted)">
+		The converter below shows a worked example. Enable JavaScript to run your own conversion or open
+		a shared one.
+	</p>
+</noscript>
+
+<div class="space-y-4" class:uc-shared-converter={syncUrl}>
 	<!-- Mode switch on the left, settings on the right. The settings apply to
 	     both modes and open only on request, so neither mode carries a bar the
 	     other lacks — which kept the two the same height. -->
@@ -711,7 +706,6 @@
 						label="Fuel / material"
 						placeholder="Search fuels…"
 						options={fuelPickOptions}
-						bind:value={pickedFuelId}
 						bind:query={fuelPickQuery}
 						onselect={onPickFuel}
 					/>
@@ -820,7 +814,7 @@
 	<HistoryPanel
 		{recent}
 		{saved}
-		current={queryText}
+		current={currentHistory}
 		onrun={runSaved}
 		onsave={(q) => (saved = saveQuery(store, q))}
 		onunsave={(q) => (saved = unsaveQuery(store, q))}
@@ -828,3 +822,18 @@
 		onclearSaved={() => (saved = clearSaved(store))}
 	/>
 </div>
+
+<style>
+	/* Keep the initial footprint during hydration. If the app fails to start,
+	   restore the worked example so the converter is still visible. */
+	:global(html[data-uc-shared]) .uc-shared-converter {
+		visibility: hidden;
+		animation: uc-show 0s 4s forwards;
+	}
+
+	@keyframes uc-show {
+		to {
+			visibility: visible;
+		}
+	}
+</style>

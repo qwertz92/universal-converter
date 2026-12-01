@@ -30,8 +30,11 @@ export function readUrlState(
 	const basis: HeatingBasis = basisParam === 'hhv' ? 'hhv' : 'lhv';
 	const region = url.searchParams.get('region') ?? undefined;
 	const yearRaw = url.searchParams.get('year');
-	const yearNum = yearRaw !== null ? Number.parseInt(yearRaw, 10) : Number.NaN;
-	const year = Number.isInteger(yearNum) && yearNum > 0 ? yearNum : undefined;
+	const yearNum = Number(yearRaw);
+	const year =
+		Number.isSafeInteger(yearNum) && yearNum > 0 && String(yearNum) === yearRaw?.trim()
+			? yearNum
+			: undefined;
 	// Half-set grid state is meaningless — require both, else neither.
 	if (region === undefined || year === undefined) return { q, basis };
 	if (known && !known.some((k) => k.region === region && k.year === year)) return { q, basis };

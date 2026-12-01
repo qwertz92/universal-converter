@@ -9,32 +9,36 @@
 	 *
 	 * Everything here is browser-local. Nothing is sent anywhere.
 	 */
-	import type { SavedEntry } from '#lib/ui/history.js';
+	import { historyKey, isSaved, type HistoryEntry, type SavedEntry } from '#lib/ui/history.js';
 
 	let {
 		recent,
 		saved,
-		current = '',
+		current,
 		onrun,
 		onsave,
 		onunsave,
 		onclearRecent,
 		onclearSaved
 	}: {
-		recent: string[];
+		recent: HistoryEntry[];
 		saved: SavedEntry[];
-		/** The query in the box, so it can be offered for saving. */
-		current?: string;
-		onrun: (query: string) => void;
-		onsave: (query: string) => void;
-		onunsave: (query: string) => void;
+		/** The calculation that produced the displayed results. */
+		current?: HistoryEntry;
+		onrun: (entry: HistoryEntry) => void;
+		onsave: (entry: HistoryEntry) => void;
+		onunsave: (entry: HistoryEntry) => void;
 		onclearRecent: () => void;
 		onclearSaved: () => void;
 	} = $props();
 
-	// Exact, like history.ts: "5 mW" and "5 MW" are different saved queries.
-	const savedKeys = $derived(new Set(saved.map((e) => e.query)));
-	const isSaved = (q: string) => savedKeys.has(q.trim());
+	function contextLabel(entry: HistoryEntry): string {
+		if (!entry.basis) return 'Current settings';
+		const basis = entry.basis.toUpperCase();
+		if (entry.grid === null) return `${basis} · No grid selected`;
+		if (entry.grid) return `${basis} · ${entry.grid.region} ${entry.grid.year}`;
+		return basis;
+	}
 	const hasAnything = $derived(recent.length > 0 || saved.length > 0);
 </script>
 
@@ -59,7 +63,7 @@
 					<span class="text-xs font-semibold" style="color:var(--text-muted)">Saved</span>
 					<button
 						type="button"
-						class="rounded px-1.5 py-1 text-xs font-medium hover:underline"
+						class="min-h-11 rounded px-1.5 py-1 text-xs font-medium hover:underline"
 						style="color:var(--text-faint)"
 						onclick={onclearSaved}
 					>
@@ -67,23 +71,25 @@
 					</button>
 				</div>
 				<ul class="flex flex-wrap gap-1.5">
-					{#each saved as entry (entry.query)}
+					{#each saved as entry (historyKey(entry))}
+						{@const context = contextLabel(entry)}
 						<li class="inline-flex max-w-full items-stretch">
 							<button
 								type="button"
-								class="uc-num min-w-0 truncate rounded-l-full border py-1.5 pr-2 pl-2.5 text-xs font-medium hover:bg-[var(--surface-2)]"
+								class="uc-num min-h-11 min-w-0 rounded-l-full border px-3 py-1.5 text-left text-xs font-medium [overflow-wrap:anywhere] hover:bg-[var(--surface-2)]"
 								style="border-color:var(--border);color:var(--text)"
-								onclick={() => onrun(entry.query)}
-								title={entry.label ? `${entry.label} — ${entry.query}` : entry.query}
+								onclick={() => onrun(entry)}
+								title={entry.query}
 							>
 								{entry.label ?? entry.query}
+								<span class="block" style="color:var(--text-muted)">{context}</span>
 							</button>
 							<button
 								type="button"
-								class="rounded-r-full border border-l-0 px-2.5 py-1.5 text-xs hover:bg-[var(--surface-2)]"
+								class="min-w-11 shrink-0 rounded-r-full border border-l-0 px-2.5 py-1.5 text-xs hover:bg-[var(--surface-2)]"
 								style="border-color:var(--border);color:var(--text-faint)"
-								onclick={() => onunsave(entry.query)}
-								aria-label="Remove {entry.query} from saved"
+								onclick={() => onunsave(entry)}
+								aria-label={`Remove ${entry.label ?? entry.query} (${context}) from saved`}
 								title="Remove from saved"
 							>
 								×
@@ -100,7 +106,7 @@
 					<span class="text-xs font-semibold" style="color:var(--text-muted)">Recent</span>
 					<button
 						type="button"
-						class="rounded px-1.5 py-1 text-xs font-medium hover:underline"
+						class="min-h-11 rounded px-1.5 py-1 text-xs font-medium hover:underline"
 						style="color:var(--text-faint)"
 						onclick={onclearRecent}
 					>
@@ -108,43 +114,47 @@
 					</button>
 				</div>
 				<ul class="flex flex-wrap gap-1.5">
-					{#each recent as query (query)}
+					{#each recent as entry (historyKey(entry))}
+						{@const context = contextLabel(entry)}
+						{@const stored = isSaved(saved, entry)}
 						<li class="inline-flex max-w-full items-stretch">
 							<button
 								type="button"
-								class="uc-num min-w-0 truncate rounded-l-full border py-1.5 pr-2 pl-2.5 text-xs font-medium hover:bg-[var(--surface-2)]"
+								class="uc-num min-h-11 min-w-0 rounded-l-full border px-3 py-1.5 text-left text-xs font-medium [overflow-wrap:anywhere] hover:bg-[var(--surface-2)]"
 								style="border-color:var(--border);color:var(--text)"
-								onclick={() => onrun(query)}
+								onclick={() => onrun(entry)}
 							>
-								{query}
+								{entry.query}
+								<span class="block" style="color:var(--text-muted)">{context}</span>
 							</button>
 							<button
 								type="button"
-								class="rounded-r-full border border-l-0 px-2.5 py-1.5 text-xs hover:bg-[var(--surface-2)]"
-								style="border-color:var(--border);color:{isSaved(query)
+								class="min-w-11 shrink-0 rounded-r-full border border-l-0 px-2.5 py-1.5 text-xs hover:bg-[var(--surface-2)]"
+								style="border-color:var(--border);color:{stored
 									? 'var(--accent)'
-									: 'var(--text-faint)'}"
-								onclick={() => (isSaved(query) ? onunsave(query) : onsave(query))}
-								aria-label={isSaved(query) ? `Unsave ${query}` : `Save ${query}`}
-								title={isSaved(query) ? 'Saved — click to remove' : 'Save this conversion'}
+									: 'var(--text-muted)'}"
+								onclick={() => (stored ? onunsave(entry) : onsave(entry))}
+								aria-label={`${stored ? 'Unsave' : 'Save'} ${entry.query} (${context})`}
+								title={stored ? 'Saved — click to remove' : 'Save this conversion'}
 							>
-								{isSaved(query) ? '★' : '☆'}
+								{stored ? '★' : '☆'}
 							</button>
 						</li>
 					{/each}
 				</ul>
 			</div>
 		{/if}
-
-		{#if current.trim() && !isSaved(current)}
-			<button
-				type="button"
-				class="mt-3 rounded-full border px-3 py-1.5 text-xs font-medium hover:bg-[var(--surface-2)]"
-				style="border-color:var(--border);color:var(--text)"
-				onclick={() => onsave(current)}
-			>
-				☆ Save this conversion
-			</button>
-		{/if}
 	</section>
+{/if}
+
+{#if current && !isSaved(saved, current)}
+	{@const entry = current}
+	<button
+		type="button"
+		class="min-h-11 rounded-full border px-3 py-1.5 text-xs font-medium hover:bg-[var(--surface-2)]"
+		style="border-color:var(--border);color:var(--text)"
+		onclick={() => onsave(entry)}
+	>
+		☆ Save this conversion
+	</button>
 {/if}

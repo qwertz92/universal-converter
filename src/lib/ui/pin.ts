@@ -112,7 +112,7 @@ export function applyPin(
 			const sym = symbol(pin.from);
 			// A bare value only: anything else (a stray word, a bad number) is left
 			// alone so its own error still reaches the user.
-			if (sym && /^[+-]?[\d.,\s]+$/.test(working)) {
+			if (sym && /^[+-]?[\d.,\s]+(?:e[+-]?\d+)?$/i.test(working)) {
 				working = `${working} ${sym}`;
 				result.usedFrom = true;
 			}
