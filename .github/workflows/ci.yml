@@ -5,6 +5,8 @@ name: CI
 on:
   push:
   pull_request:
+  # Started by dependabot-automerge.yml after it merged an update.
+  workflow_dispatch:
 
 jobs:
   ci:

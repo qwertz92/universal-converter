@@ -1,0 +1,99 @@
+name: Dependabot auto-merge
+
+# Merges a Dependabot minor or patch update once CI has passed on exactly the
+# commit Dependabot pushed, then starts the CI workflow on main so the merged
+# result is tested again. Cloudflare Pages deploys main after the merge.
+#
+# A workflow and not GitHub's own auto-merge, because native auto-merge needs a
+# protected branch with required checks, and main is pushed to directly here.
+# The same workflow runs in qwertz92/frontline-metrics.
+#
+# workflow_run loads this file from the default branch and runs with a write
+# token. It never checks out or executes the pull request's code; it only reads
+# metadata through the API and asks GitHub to merge.
+on:
+  workflow_run:
+    workflows: ['CI']
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependabot-automerge
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    name: dependabot / merge-minor-patch
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - name: Check the pull request and merge it
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+        run: |
+          set -euo pipefail
+          if [[ ! "${PR_NUMBER}" =~ ^[0-9]+$ || ! "${RUN_HEAD_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::The completed CI run did not identify one pull request at an immutable head SHA."
+            exit 1
+          fi
+
+          pr_json="$(gh api "repos/${REPOSITORY}/pulls/${PR_NUMBER}")"
+          state="$(jq -r '.state' <<<"${pr_json}")"
+          author="$(jq -r '.user.login' <<<"${pr_json}")"
+          head_sha="$(jq -r '.head.sha' <<<"${pr_json}")"
+          base_ref="$(jq -r '.base.ref' <<<"${pr_json}")"
+          default_branch="$(gh api "repos/${REPOSITORY}" --jq '.default_branch')"
+
+          if [[ "${state}" != "open" || "${author}" != "dependabot[bot]" || "${base_ref}" != "${default_branch}" ]]; then
+            echo "Pull request ${PR_NUMBER} is not an open Dependabot pull request against ${default_branch}; nothing to do."
+            exit 0
+          fi
+          if [[ "${head_sha}" != "${RUN_HEAD_SHA}" ]]; then
+            echo "Pull request ${PR_NUMBER} moved on since this CI run (${RUN_HEAD_SHA} -> ${head_sha}); the run for the new head decides."
+            exit 0
+          fi
+
+          # Every commit must come from Dependabot: a commit pushed on top by
+          # anyone else was not produced by the update and is not merged here.
+          foreign="$(gh api "repos/${REPOSITORY}/pulls/${PR_NUMBER}/commits" --paginate \
+            --jq '.[] | select(.author.login != "dependabot[bot]") | .sha')"
+          if [[ -n "${foreign}" ]]; then
+            echo "Pull request ${PR_NUMBER} carries commits not authored by Dependabot (${foreign}); leaving it for a person."
+            exit 0
+          fi
+
+          # Dependabot writes the update metadata into its commit message, one
+          # "update-type: version-update:semver-<level>" line per dependency.
+          message="$(gh api "repos/${REPOSITORY}/commits/${head_sha}" --jq '.commit.message')"
+          levels="$(grep -oE 'update-type: version-update:semver-(major|minor|patch)' <<<"${message}" | sed 's/.*semver-//' | sort -u || true)"
+          if [[ -z "${levels}" ]]; then
+            echo "Pull request ${PR_NUMBER} states no update type; leaving it for a person."
+            exit 0
+          fi
+          if grep -qx 'major' <<<"${levels}"; then
+            echo "Pull request ${PR_NUMBER} contains a major update; leaving it for a person."
+            exit 0
+          fi
+
+          echo "Merging pull request ${PR_NUMBER} at ${head_sha} (update levels: $(tr '\n' ' ' <<<"${levels}"))."
+          gh pr merge "${PR_NUMBER}" --repo "${REPOSITORY}" --squash --match-head-commit "${head_sha}"
+
+          # A merge made with this workflow's token does not trigger the push
+          # event for Actions (GitHub suppresses events caused by GITHUB_TOKEN),
+          # so start CI on the default branch explicitly to test the merged result.
+          gh workflow run ci.yml --repo "${REPOSITORY}" --ref "${default_branch}"

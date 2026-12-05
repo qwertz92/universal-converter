@@ -1,0 +1,37 @@
+# Dependabot manifest.
+#
+# Minor and patch updates arrive as one grouped pull request a week and are
+# merged by .github/workflows/dependabot-automerge.yml once CI passes; Cloudflare
+# Pages then deploys main by itself. Major updates stay open for a person or an
+# agent, because they can need code changes. Security updates are separate from
+# this schedule and arrive as soon as an advisory is published.
+version: 2
+
+updates:
+  - package-ecosystem: 'npm'
+    directory: '/'
+    schedule:
+      interval: 'weekly'
+    # A release younger than three days is not proposed yet: compromised
+    # releases are usually caught and pulled within that window, and these
+    # updates are merged without a person looking at them.
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-patch:
+        update-types:
+          - 'minor'
+          - 'patch'
+
+  - package-ecosystem: 'github-actions'
+    directory: '/'
+    schedule:
+      interval: 'monthly'
+    cooldown:
+      default-days: 3
+    groups:
+      github-actions-minor-patch:
+        update-types:
+          - 'minor'
+          - 'patch'
