@@ -178,6 +178,10 @@ export function createConverter(data: DataBundle): Converter {
 			switch (unit.dimension) {
 				case 'energy':
 					buildEnergyGroups(builder, query.value, unit, opts);
+					if (opts.time || target?.dimension === 'power') {
+						const output = target?.dimension === 'power' ? target : units.get('kilowatt');
+						if (output) builder.add(averagePower(query.value, unit, output, opts));
+					}
 					if (fuel) buildFuelFromEnergy(builder, query.value, unit, fuel, basis, opts);
 					break;
 				case 'power': {
@@ -431,6 +435,8 @@ export function createConverter(data: DataBundle): Converter {
 		options: EngineOptions
 	): void {
 		if (builder.hasValueFor(target.id)) return;
+		// The average-power row also handles a missing or zero duration.
+		if (from.dimension === 'energy' && target.dimension === 'power') return;
 
 		if (canConvertWithinDimension(from, target)) {
 			builder.add(convertResult(value, from, target, primaryGroupFor(target.dimension), options));
@@ -714,6 +720,64 @@ export function createConverter(data: DataBundle): Converter {
 			source_refs: []
 		});
 		return undefined;
+	}
+
+	/** Mean power is energy divided by the explicit elapsed time (§B.3). */
+	function averagePower(
+		value: string,
+		energy: Unit,
+		output: Unit,
+		options: EngineOptions
+	): ConversionResult {
+		const time = options.time;
+		const timeUnit = time && units.get(time.unit_id);
+		const row: ConversionResult = {
+			value: null,
+			raw: null,
+			unit_id: output.id,
+			unit_label: unitLabel(output),
+			category: 'power',
+			exactness: 'context_required',
+			assumptions: [],
+			warnings: [],
+			source_refs: []
+		};
+		if (!time || !timeUnit || timeUnit.dimension !== 'time') {
+			return {
+				...row,
+				missing: ['time'],
+				explanation:
+					'Supply a duration to calculate average power. Average power equals energy divided by elapsed time.'
+			};
+		}
+		const seconds = new Decimal(toBaseValue(time.value, timeUnit));
+		if (!seconds.isFinite() || !seconds.gt(0)) {
+			return {
+				...row,
+				exactness: 'unsupported',
+				explanation:
+					'Average power needs a duration greater than zero. Edit the duration in the query.'
+			};
+		}
+		const raw = new Decimal(toBaseValue(value, energy))
+			.div(seconds.times(output.to_base_factor))
+			.toFixed();
+		const exactness = combineExactness(energy.exactness, timeUnit.exactness, output.exactness);
+		const shown = formatValue(raw, exactness, { maxExactSigFigs: options.maxSigFigs });
+		return {
+			...row,
+			raw,
+			value: shown,
+			exactness,
+			formula: step(
+				`${value} ${unitLabel(energy)}`,
+				'÷',
+				`${time.value} ${unitLabel(timeUnit)}`,
+				`${shown} ${unitLabel(output)}`,
+				'average power'
+			),
+			source_refs: dedupeSourceRefs(energy, timeUnit, output)
+		};
 	}
 
 	function powerTimesTime(
