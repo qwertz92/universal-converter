@@ -42,7 +42,11 @@ import type {
 } from './types';
 import { UnitRegistry } from '#lib/units/registry.js';
 import { FuelRegistry } from '#lib/fuels/registry.js';
-import { convertWithinDimension, toBaseValue } from '#lib/units/exact-conversions.js';
+import {
+	canConvertWithinDimension,
+	convertWithinDimension,
+	toBaseValue
+} from '#lib/units/exact-conversions.js';
 import { parseQuery } from './parser';
 import { combineExactness } from './precision';
 import { ResultSetBuilder } from './result-groups';
@@ -199,7 +203,7 @@ export function createConverter(data: DataBundle): Converter {
 				default:
 					// Pseudo-dimensions: show the value in its own group; no bridging.
 					builder.add(
-						simpleResult(query.value, unit, unit, groupForDimension(unit.dimension), unit.exactness)
+						convertResult(query.value, unit, unit, groupForDimension(unit.dimension), opts)
 					);
 			}
 			// An explicitly requested target must always be answered — or told,
@@ -428,7 +432,7 @@ export function createConverter(data: DataBundle): Converter {
 	): void {
 		if (builder.hasValueFor(target.id)) return;
 
-		if (target.dimension === from.dimension) {
+		if (canConvertWithinDimension(from, target)) {
 			builder.add(convertResult(value, from, target, primaryGroupFor(target.dimension), options));
 			return;
 		}
@@ -584,11 +588,16 @@ export function createConverter(data: DataBundle): Converter {
 		const source = builder.findValueInDimension(target.dimension, (id) => units.get(id));
 		if (!source) return undefined;
 		const sourceUnit = units.get(source.unit_id);
-		if (!sourceUnit) return undefined;
+		if (!sourceUnit || !canConvertWithinDimension(sourceUnit, target)) return undefined;
 		const converted = convertWithinDimension(source.raw!, sourceUnit, target);
+		const exactness = combineExactness(source.exactness, target.exactness);
 		return {
 			...source,
-			value: formatValue(converted, source.exactness, { maxExactSigFigs: options.maxSigFigs }),
+			value: formatValue(converted, exactness, { maxExactSigFigs: options.maxSigFigs }),
+			exactness,
+			source_refs: [...new Set([...source.source_refs, ...dedupeSourceRefs(target)])],
+			warnings:
+				target.id === 'boe' ? [...source.warnings, boeConventionWarning()] : source.warnings,
 			raw: converted,
 			unit_id: target.id,
 			unit_label: unitLabel(target),
@@ -1791,26 +1800,6 @@ export function createConverter(data: DataBundle): Converter {
 			assumptions: [],
 			warnings: [],
 			source_refs: refs
-		};
-	}
-
-	function simpleResult(
-		value: string,
-		from: Unit,
-		to: Unit,
-		category: ResultGroupKey,
-		exactness: Unit['exactness']
-	): ConversionResult {
-		return {
-			value: formatValue(value, exactness),
-			raw: value,
-			unit_id: to.id,
-			unit_label: unitLabel(to),
-			category,
-			exactness,
-			assumptions: [],
-			warnings: [],
-			source_refs: []
 		};
 	}
 

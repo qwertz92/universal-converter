@@ -39,11 +39,21 @@ normalises every numeric field to a validated decimal string for `decimal.js`).
 
 ### 2.1 Unit (`data/units.json`)
 
-A pure unit definition. Dimension-internal conversions use `to_base_factor`
-(multiply a value by it to reach the dimension's base unit: energy→J, power→W,
-mass→kg, volume→m³, time→s). Pseudo-dimension units (emission mass/intensity,
-energy density, **mass density**) exist for display/registry and carry a nominal
-`to_base_factor` — the engine never bridges dimensions through them.
+A pure unit definition. Multiply a value by `to_base_factor` to express it in
+the unit's base. The base dimensions use J, W, kg, m³ and s. The pseudo-dimensions
+use the following bases for conversions between compatible units.
+
+| Dimension | Base |
+|---|---|
+| `emission_mass_co2`, `emission_mass_co2e` | kg of the respective metric |
+| `energy_density_mass` | J/kg |
+| `energy_density_volume` | J/m³ |
+| `mass_density` | kg/m³ |
+| `emission_intensity` | kg of the respective metric per MWh, kg or m³ |
+
+Emission intensity conversions require the same metric (CO₂ or CO₂e) and the
+same denominator kind (energy, mass or volume). Using MWh as the energy base
+allows exact decimal factors because 1 g/kWh = 1 kg/MWh and 1 kg/GJ = 3.6 kg/MWh.
 
 | Field | Type | Semantics |
 |---|---|---|
@@ -52,7 +62,7 @@ energy density, **mass density**) exist for display/registry and carry a nominal
 | `symbols` | string[] ≥1 | Case-**sensitive** display symbols; first is canonical. |
 | `names` | string[] ≥1 | Case-insensitive human names; first is canonical. |
 | `aliases` | string[] | Generous parse aliases (case-insensitive). |
-| `to_base_factor` | decimal | Exact factor to the dimension base unit. |
+| `to_base_factor` | decimal | Exact factor to the unit's base. |
 | `is_exact` | bool | True when the factor is an exact SI/definitional identity. |
 | `exactness` | enum | `exact` \| `standard_definition` \| … (§4). Drives result labeling. |
 | `system` | string? | `SI`, `US`, `imperial`, `convention`, `display`. |
@@ -256,7 +266,7 @@ fuel + pollutant + source (`diesel-co2e-desnz`, `wood-pellets-biogenic-co2-desnz
 | Kind | Dimensions |
 |---|---|
 | **Base** (auto-convert, `exact`) | `energy`, `power`, `mass`, `volume`, `time` |
-| **Pseudo** (display/registry, never auto-bridged) | `emission_mass_co2`, `emission_mass_co2e`, `energy_density_mass`, `energy_density_volume`, `emission_intensity`, `mass_density` |
+| **Pseudo** (convert between compatible units within a dimension) | `emission_mass_co2`, `emission_mass_co2e`, `energy_density_mass`, `energy_density_volume`, `emission_intensity`, `mass_density` |
 
 `emission_mass_co2` and `emission_mass_co2e` are **separate** with no conversion
 path between them (rulebook §B.2). `mass_density` was added in this data pass so
