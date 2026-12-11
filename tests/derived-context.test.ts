@@ -1,0 +1,97 @@
+import { expect, it } from 'vitest';
+import { getConverter } from '#lib/index.js';
+import type { EngineOptions } from '#lib/conversion/types.js';
+
+function rows(q: string, options?: EngineOptions) {
+	const result = getConverter().convertText(q, options);
+	if ('error' in result) throw new Error(result.error.message);
+	return result.groups.flatMap((g) => g.results);
+}
+
+it.each(['kWh', 'therm'])(
+	'never substitutes LHV for a requested HHV target in %s or its derivatives',
+	(unit) => {
+		const results = rows(`1 kg lignite to ${unit} at 85% efficiency at 1 EUR/kWh`, {
+			basis: 'hhv'
+		});
+		expect(results.find((r) => r.is_target)).toMatchObject({
+			raw: null,
+			exactness: 'context_required',
+			basis: 'hhv',
+			missing: ['heating_value']
+		});
+		expect(
+			results.some((r) => r.basis === 'lhv' && r.unit_id === 'kilowatt_hour' && r.raw !== null)
+		).toBe(true);
+		for (const category of ['cost', 'delivered'])
+			expect(results.find((r) => r.category === category)).toMatchObject({
+				basis: 'hhv',
+				raw: null,
+				missing: ['heating_value']
+			});
+	}
+);
+
+it('keeps direct pricing independent of a missing heating value', () => {
+	expect(
+		rows('1 kg lignite at 9 EUR/kg', { basis: 'hhv' }).find((r) => r.category === 'cost')?.raw
+	).toBe('9');
+});
+
+it.each(['lhv', 'hhv'] as const)('qualifies cost and delivered energy computed on %s', (basis) => {
+	const results = rows('100 m³ natural gas at 85% efficiency at 0.3 EUR/kWh', { basis });
+	for (const category of ['cost', 'delivered']) {
+		const row = results.find((r) => r.category === category);
+		expect(row?.basis).toBe(basis);
+		expect(row?.assumptions.some((a) => a.kind === 'heating_value_basis')).toBe(true);
+	}
+});
+
+it('attributes condensing boiler efficiency above 100% to net heat input', () => {
+	const warnings = rows('1 kWh at 105% efficiency').find(
+		(r) => r.category === 'delivered'
+	)?.warnings;
+	expect(warnings?.[0].text).toContain('LHV');
+});
+
+it('keeps density and gas reference conditions on energy rows derived via mass', () => {
+	const row = rows('1 m³ hydrogen to MJ').find((r) => r.is_target);
+	expect(row?.assumptions.find((a) => a.kind === 'density')?.text).toContain('0.08988');
+});
+
+it('shows each density step in matching units', () => {
+	expect(rows('1 L diesel to kg').find((r) => r.is_target)?.formula).toContain('0.001 m³');
+	expect(rows('1 tonne diesel to L').find((r) => r.is_target)?.formula).toMatch(
+		/1,?000 kg.*kg\/m³.*m³ = .* L/
+	);
+});
+
+it('preserves the spread of a heating value and inverts its bounds for a fixed input energy', () => {
+	const density = rows('1 kg lignite').find((r) => r.category === 'energy_density');
+	expect(density?.exactness).toBe('estimated');
+	expect(Number(density?.range?.low)).toBe(5.5);
+	expect(Number(density?.range?.high)).toBe(21.6);
+	expect(rows('1 GJ lignite to kg').find((r) => r.is_target)?.range).toEqual({
+		low: '46.2',
+		high: '182'
+	});
+	expect(rows('-1 GJ lignite to kg').find((r) => r.is_target)?.range).toEqual({
+		low: '-182',
+		high: '-46.2'
+	});
+});
+
+it('does not ask for a grid selection when the quantity is a mass', () => {
+	const results = rows('1 kg electricity', { region: 'UK', year: 2025 });
+	expect(results.some((r) => r.missing?.includes('region'))).toBe(false);
+	expect(results.some((r) => r.exactness === 'unsupported')).toBe(true);
+});
+
+it('carries the source interval through positive multipliers', () => {
+	const results = rows('1 kg lignite at 85% efficiency at 1 EUR/kWh');
+	expect(results.find((r) => r.category === 'delivered')?.range).toEqual({
+		low: '1.29',
+		high: '5.1'
+	});
+	expect(results.find((r) => r.category === 'cost')?.range).toEqual({ low: '1.52', high: '6' });
+});

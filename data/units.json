@@ -587,7 +587,7 @@
 			"is_exact": true,
 			"exactness": "exact",
 			"system": "SI",
-			"notes": "The SI base unit of volume used throughout this converter. For natural gas specifically, a plain m³ is treated as a 'normal cubic metre' (Nm³) — measured at a stated reference temperature and pressure.",
+			"notes": "The SI base unit of volume used throughout this converter. For gases, the amount in a cubic metre depends on temperature and pressure. The DESNZ natural gas factors do not specify either reference condition.",
 			"source_refs": ["nist-sp811"]
 		},
 		{

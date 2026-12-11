@@ -355,6 +355,11 @@ export interface ConversionResult {
 	 * factor if one was used. The explanation names both when applicable.
 	 */
 	basis?: HeatingBasis;
+	/** Source coverage for an emissions factor, including its reporting year. */
+	region?: string;
+	year?: number;
+	/** Biogenic CO2 is reported separately, outside the main inventory scopes. */
+	biogenic?: boolean;
 	assumptions: Assumption[];
 	warnings: Warning[];
 	source_refs: SourceRef[];
@@ -371,6 +376,7 @@ export interface ConversionResult {
 
 /** A clearly-labeled illustrative example (never a default) — rulebook §C.6. */
 export interface IllustrativeExample {
+	uncertainty?: string;
 	label: string;
 	value: string;
 	unit_label: string;
