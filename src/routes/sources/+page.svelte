@@ -93,7 +93,7 @@
 							<!-- Licence text can run to a full sentence (IPCC): full width, not a half column. -->
 							<div class="col-span-2 flex gap-2">
 								<dt style="color:var(--text-faint)">License</dt>
-								<dd class="font-medium">{s.license}</dd>
+								<dd class="min-w-0 font-medium wrap-anywhere">{s.license}</dd>
 							</div>
 						{/if}
 					</dl>

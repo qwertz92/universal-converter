@@ -13,7 +13,12 @@
 	import ExactnessBadge from '#lib/components/badges/ExactnessBadge.svelte';
 	import CopyButton from './CopyButton.svelte';
 	import SourceRefs from './SourceRefs.svelte';
-	import { rowHasDetail } from '#lib/ui/result-row.js';
+	import {
+		resultCitation,
+		resultContextLabel,
+		resultCopyValue,
+		rowHasDetail
+	} from '#lib/ui/result-row.js';
 
 	let {
 		result,
@@ -42,27 +47,7 @@
 
 	const hasValue = $derived(result.value !== null);
 	const hasDetail = $derived(rowHasDetail(result));
-
-	/**
-	 * Plain value for copy: no `~` marker, no thousands separators — and no more
-	 * precision than the result's own exactness allows.
-	 *
-	 * Copying `raw` verbatim handed out 29 significant digits for `1 kg lignite`
-	 * (`3.3055555555555555555555555555 kWh`) — a figure whose source records a
-	 * 5.5–21.6 MJ/kg range. Full precision is deliberately available on the API,
-	 * where it ships next to an `exactness_note` explaining what it does and does
-	 * not mean; a clipboard has no room for that caveat, and a pasted number
-	 * loses every label this tool spent its effort attaching.
-	 *
-	 * It goes through `formatValue`, the same function the display uses, so the
-	 * clipboard and the screen can never disagree. Applying `sigFigsFor` directly
-	 * did disagree: it capped `exact` rows at 6 figures while the display showed
-	 * them whole, so `1 therm to J` read 105,505,585.262 and copied 105506000.
-	 */
-	const copyValue = $derived.by(() => {
-		if (result.raw === null || result.raw === undefined) return (result.value ?? '').toString();
-		return formatValue(result.raw, result.exactness, { thousands: false }).replace(/^~/, '');
-	});
+	const contextLabel = $derived(resultContextLabel(result));
 
 	// Range formatted through the exactness-bounded formatter (sig-fig cap + ~),
 	// in THIS row's target unit — the engine converts it per unit (§C.7 rule 2).
@@ -70,15 +55,7 @@
 		result.range ? formatRange(result.range.low, result.range.high, result.exactness) : ''
 	);
 
-	// "Copy citation": value + unit (+ range) + first source publisher/title.
-	const citation = $derived.by(() => {
-		if (!hasValue) return '';
-		const srcs = resolveSources(result.source_refs);
-		const src = srcs[0];
-		const srcStr = src ? ` — source: ${src.publisher ?? src.title}` : '';
-		const rangeStr = rangeDisplay ? `, range ${rangeDisplay} ${result.unit_label}` : '';
-		return `${result.value} ${result.unit_label} (${result.exactness}${rangeStr})${srcStr}`;
-	});
+	const citation = $derived(resultCitation(result, resolveSources(result.source_refs)));
 </script>
 
 <!--
@@ -119,12 +96,15 @@
 						</span>
 					</span>
 					{#if rangeDisplay}
-						<span class="uc-num text-xs" style="color:var(--text-muted)">
+						<span class="uc-num text-xs wrap-anywhere" style="color:var(--text-muted)">
 							range {rangeDisplay}
 							{displayUnitLabel(result.unit_label)}
 						</span>
 					{/if}
 				</div>
+				{#if contextLabel}
+					<p class="text-xs wrap-anywhere" style="color:var(--text-muted)">{contextLabel}</p>
+				{/if}
 			{:else}
 				<div class="flex items-center gap-2 text-sm font-medium" style="color:var(--text-muted)">
 					{#if result.exactness === 'context_required'}
@@ -159,7 +139,11 @@
 				: 'col-start-2 row-start-1 flex items-center gap-1.5'}
 		>
 			{#if hasValue}
-				<CopyButton text={copyValue} label="Copy {result.value} {result.unit_label}" iconOnly />
+				<CopyButton
+					text={resultCopyValue(result)}
+					label="Copy {result.value} {result.unit_label}{contextLabel ? ` · ${contextLabel}` : ''}"
+					iconOnly
+				/>
 			{/if}
 			{#if hasDetail}
 				<!-- The visible word never changes ("Details"), only the chevron and
@@ -191,7 +175,7 @@
 					     was read as "Hide details, expanded" — the state twice. The
 					     value makes each row's button distinguishable by name. -->
 					<span class="sr-only @xl:not-sr-only">Details</span><span class="sr-only">
-						{` for ${result.value ?? 'this row'} ${result.unit_label}`}
+						{` for ${result.value ?? 'this row'} ${result.unit_label}${contextLabel ? ` · ${contextLabel}` : ''}`}
 					</span>
 				</button>
 			{:else if reserveDetail}
@@ -229,27 +213,20 @@
 			>
 				Illustrative examples — not a default
 			</div>
-			<ul class="space-y-1">
+			<ul class="space-y-2">
 				{#each result.illustrative_examples as ex, i (ex.label + i)}
-					<li class="flex items-baseline justify-between gap-3 text-sm">
-						<span class="flex items-baseline gap-1.5" style="color:var(--text-muted)">
-							{ex.label}
-							{#if ex.pollutant}
-								<!-- CO2 vs CO2e are different metrics — label each row so two
-								     examples are never read as directly comparable (§D.6). -->
-								<span
-									class="rounded-full border px-1.5 text-[0.62rem] font-semibold whitespace-nowrap"
-									style="border-color:var(--border-strong);color:var(--text)"
-									title="Metric — CO2 and CO2e are not comparable"
-								>
-									{ex.pollutant}
-								</span>
-							{/if}
-						</span>
-						<span class="uc-num" style="color:var(--text)">
-							{ex.value}
-							{displayUnitLabel(ex.unit_label)}
-						</span>
+					<li class="text-sm">
+						<div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+							<span class="wrap-anywhere" style="color:var(--text-muted)">{ex.label}</span>
+							<span class="uc-num wrap-anywhere" style="color:var(--text)">
+								{formatValue(ex.value, 'region_year_specific')}
+								{displayUnitLabel(ex.unit_label)}
+							</span>
+						</div>
+						{#if ex.uncertainty}
+							<p class="text-xs wrap-anywhere" style="color:var(--text-muted)">{ex.uncertainty}</p>
+						{/if}
+						<SourceRefs refs={ex.source_refs} compact />
 					</li>
 				{/each}
 			</ul>
