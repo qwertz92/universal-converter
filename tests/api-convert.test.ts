@@ -160,3 +160,21 @@ describe('a corrected number reaches people who already asked', () => {
 		expect(res.headers?.['x-catalog-version']).toBe(APP_VERSION);
 	});
 });
+
+describe('single-valued query parameters', () => {
+	it.each(['q=2+kWh', 'basis=lhv&basis=hhv', 'region=US', 'year=2024', 'sigfigs=3&sigfigs=4'])(
+		'rejects repeated %s',
+		(extra) => {
+			const out = req('?q=1+kWh+electricity&region=UK&year=2025&' + extra);
+			expect(out.status).toBe(400);
+			expect(errorBody(out).error.kind).toBe('invalid_parameter');
+			expect(out.headers['cache-control']).toBe('no-store');
+		}
+	);
+	it.each(['region=&year=2025', 'region=++&year=2025', 'region=UK&year=9007199254740992'])(
+		'refuses invalid context %s',
+		(context) => {
+			expect(req('?q=1+kWh+electricity&' + context).status).toBe(400);
+		}
+	);
+});

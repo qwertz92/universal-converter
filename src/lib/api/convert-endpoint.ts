@@ -90,6 +90,11 @@ function badRequest(error: RequestError | ParseError): EndpointResult {
 
 /** Handle a convert request. Pure; never throws on user input. */
 export function handleConvertRequest(url: URL): EndpointResult {
+	for (const name of ['q', 'basis', 'region', 'year', 'sigfigs']) {
+		if (url.searchParams.getAll(name).length > 1) {
+			return badRequest({ kind: 'invalid_parameter', message: `Supply "${name}" only once.` });
+		}
+	}
 	const q = url.searchParams.get('q');
 	if (q === null || q.trim() === '') {
 		return badRequest({
@@ -113,7 +118,7 @@ export function handleConvertRequest(url: URL): EndpointResult {
 		options.basis = basisRaw;
 	}
 
-	const region = url.searchParams.get('region');
+	const region = url.searchParams.get('region')?.trim() ?? null;
 	const yearRaw = url.searchParams.get('year');
 	if ((region === null) !== (yearRaw === null)) {
 		return badRequest({
@@ -122,8 +127,10 @@ export function handleConvertRequest(url: URL): EndpointResult {
 		});
 	}
 	if (region !== null && yearRaw !== null) {
+		if (!region)
+			return badRequest({ kind: 'invalid_parameter', message: 'Supply a non-empty grid region.' });
 		const year = Number.parseInt(yearRaw, 10);
-		if (!Number.isInteger(year) || year <= 0 || String(year) !== yearRaw.trim()) {
+		if (!Number.isSafeInteger(year) || year <= 0 || String(year) !== yearRaw.trim()) {
 			return badRequest({
 				kind: 'invalid_parameter',
 				message: `Invalid year "${yearRaw}" — use a positive integer year, e.g. 2025.`

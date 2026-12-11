@@ -20,6 +20,15 @@ GET /api/convert?q=<free-text query>
 | `region` + `year` | no (only together) | e.g. `region=UK&year=2025` | Grid region/year for electricity emissions. Only combinations with a cited factor produce a value; anything else stays `context_required` — nothing is estimated. |
 | `sigfigs` | no       | integer 1–12 (no default) | Caps significant figures for `exact`/`standard_definition` display values. Without it, an exact value that terminates within 25 significant figures is shown in FULL — rounding a number the caller typed while still labeling it exact was a defect, not a feature. Non-exact results keep their exactness-bounded caps either way, and `raw` is always full precision. |
 
+Supply each parameter at most once. Region matching ignores surrounding spaces
+and letter case. A region must be non-empty and the year a positive safe integer.
+Invalid or repeated parameters return HTTP 400.
+
+For average power, request e.g. `6 kWh to kW over 3 h`. The duration must
+be positive. Without one the target asks for time. A missing requested heating
+value leaves dependent targets, costs and delivered energy unresolved even
+when a separate figure on the other basis is available.
+
 ## Responses
 
 **200** — the parse succeeded. Body:
@@ -62,6 +71,9 @@ Each `ConversionResult` carries:
   value (fuel energy, energy density) and on the row saying a basis is missing.
   A fuel query returns both bases where the data has both, so two `MJ` rows
   with different values are expected; `basis` tells them apart.
+- optional `region` and `year` identify the coverage of the emissions factor.
+  `biogenic: true` marks CO₂ reported separately outside the main scopes. Keep
+  that qualification when displaying or exporting a requested CO₂ result.
 - `is_target: true` on the single row the query explicitly asked for. That row
   is also floated to the front of its group. A target **highlights** an answer —
   it never removes the other groups, so a client that wants only one number
