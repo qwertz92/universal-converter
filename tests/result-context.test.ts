@@ -56,3 +56,21 @@ it('copies the displayed precision and trailing zeros without number formatting'
 	expect(resultCopyValue({ ...cost, value: '~1,234.50', raw: '1234.4986' })).toBe('1234.50');
 	expect(resultCopyValue({ ...cost, value: null })).toBe('');
 });
+
+it('preserves the factor scope and uncertainty when copying a grid citation', () => {
+	const result = convert('1 kWh electricity to t CO2e', { region: 'EU-27', year: 2025 });
+	const answer = result.groups.flatMap((group) => group.results).find((row) => row.is_target);
+	if (!answer) throw new Error('Missing grid answer');
+	expect(resultCitation(answer, [])).toContain('EEA early estimate for 2025');
+	expect(resultCitation(answer, [])).toContain('Scope 2');
+});
+
+it('qualifies charges computed from separately reported CO₂, including in CSV', () => {
+	const result = convert('1 t wood pellets to t CO2 at 200 EUR/t CO2');
+	const cost = result.groups.find((group) => group.key === 'cost')?.results[0];
+	expect(cost).toMatchObject({ raw: '335.436', region: 'UK', year: 2025, biogenic: true });
+	const csv = resultSetToCsv(result)
+		.split('\r\n')
+		.find((line) => line.startsWith('Cost,EUR,'));
+	expect(csv).toContain('Biogenic CO₂ (outside the scopes) · UK 2025');
+});

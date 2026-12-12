@@ -74,7 +74,9 @@
 						<span class="uc-num">{input.value}</span>
 						<span style="color:var(--text-muted)">{displayUnitLabel(input.unit_label)}</span>
 						{#if input.fuel_label}<span style="color:var(--accent)"> {input.fuel_label}</span>{/if}
-						{#if input.duration}<span style="color:var(--text-muted)">
+						{#if input.duration && unitById(input.unit_id)?.dimension !== resultSet.target?.dimension}<span
+								style="color:var(--text-muted)"
+							>
 								over {input.duration}
 							</span>{/if}
 						<span class="mx-1.5" style="color:var(--text-faint)">=</span>

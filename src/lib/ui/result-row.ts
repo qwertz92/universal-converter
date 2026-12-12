@@ -38,9 +38,21 @@ export function resultCopyValue(result: ConversionResult): string {
 	return (result.value ?? '').replace(/^~/, '').replaceAll(',', '');
 }
 
+/** Include the factor scope and any published limitations with a shared value. */
+export function factorNote(result: ConversionResult): string {
+	return [
+		result.category === 'emissions' ? result.explanation : undefined,
+		...result.warnings
+			.filter((warning) => warning.kind === 'factor_uncertainty')
+			.map((warning) => warning.text)
+	]
+		.filter(Boolean)
+		.join(' · ');
+}
+
 export function resultCitation(result: ConversionResult, sources: readonly Source[]): string {
 	if (result.value === null) return '';
-	const context = resultContextLabel(result);
+	const context = [resultContextLabel(result), factorNote(result)].filter(Boolean).join(' · ');
 	const range = result.range
 		? `, range ${formatRange(result.range.low, result.range.high, result.exactness)} ${result.unit_label}`
 		: '';

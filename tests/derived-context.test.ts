@@ -108,3 +108,35 @@ it.each([
 	expect(cost?.value).toBe(value);
 	if (raw) expect(cost?.raw).toBe(raw);
 });
+
+it('propagates heating intervals through emissions while holding the factor fixed', () => {
+	const out = rows('1 kg lignite to t CO2');
+	const target = out.find((row) => row.is_target);
+	expect(target?.range).toEqual({ low: '0.000555', high: '0.00219' });
+	expect(target?.explanation).toContain('fixed emission factor');
+	expect(target?.warnings.some((w) => w.kind === 'factor_uncertainty')).toBe(true);
+	expect(rows('-1 kg lignite to kg CO2').find((row) => row.is_target)?.range).toEqual({
+		low: '-2.19',
+		high: '-0.555'
+	});
+	expect(rows('1 GJ lignite to kg CO2').find((row) => row.is_target)?.range).toBeUndefined();
+});
+
+it('carries the inverse HHV interval through density into volume and cost', () => {
+	const out = rows('1 GJ hydrogen to m³ at 30 EUR/m³', { basis: 'hhv' });
+	expect(out.find((row) => row.is_target)?.range).toEqual({ low: '78.25', high: '78.47' });
+	const range = out.find((row) => row.category === 'cost')?.range;
+	expect(Number(range?.low)).toBeLessThanOrEqual(78.25 * 30);
+	expect(Number(range?.high)).toBeGreaterThanOrEqual(78.47 * 30);
+});
+
+it('identifies a missing heating basis for fuel emissions', () => {
+	const query = '1 kWh CNG to kg CO2e';
+	expect(rows(query, { basis: 'hhv' }).find((row) => row.is_target)).toMatchObject({
+		exactness: 'context_required',
+		basis: 'hhv',
+		missing: ['heating_value'],
+		raw: null
+	});
+	expect(rows(query, { basis: 'lhv' }).find((row) => row.is_target)?.raw).toBeTruthy();
+});

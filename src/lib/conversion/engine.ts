@@ -454,6 +454,9 @@ export function createConverter(data: DataBundle): Converter {
 			unit_label: price.currency,
 			category: 'cost',
 			basis: row.basis,
+			region: row.region,
+			year: row.year,
+			biogenic: row.biogenic,
 			range: scaledRange(row, price.amount),
 			exactness,
 			formula: `${row.raw} ${unitLabel(perUnit)} × ${price.amount} ${label} = ${formatMoney(total)} ${price.currency}`,
@@ -464,7 +467,7 @@ export function createConverter(data: DataBundle): Converter {
 					text: `price: your figure of ${price.amount} ${label} — this tool carries no tariffs`
 				}
 			],
-			warnings: [],
+			warnings: row.warnings,
 			source_refs: row.source_refs,
 			explanation: `${formatMoney(total)} ${price.currency} at your rate of ${price.amount} ${label}. The rate is yours, not a published figure, so this cost is only as good as it is; the quantity it multiplies is ${underlying.replace(/_/g, ' ')}.`
 		});
@@ -586,6 +589,34 @@ export function createConverter(data: DataBundle): Converter {
 				source_refs: []
 			});
 			return;
+		}
+		if (
+			fuel &&
+			!isElectricity(fuel) &&
+			inputDimension === 'energy' &&
+			isEmissionMass(target.dimension)
+		) {
+			const basis = options.basis ?? 'lhv';
+			const hasMetric = fuel.emission_factor_ids?.some((id) => {
+				const factor = factorsById.get(id);
+				return (
+					factor && (factor.pollutant === 'CO2e') === (target.dimension === 'emission_mass_co2e')
+				);
+			});
+			if (
+				hasMetric &&
+				!pickHeatingValue(fuel, basis, 'per_mass') &&
+				!pickHeatingValue(fuel, basis, 'per_volume')
+			) {
+				builder.add({
+					...notAvailable('emissions', 'heating_value', fuel),
+					basis,
+					unit_id: target.id,
+					unit_label: unitLabel(target),
+					explanation: `Not available: ${fuel.names[0]} needs a ${basisLabel(basis)} heating value to calculate emissions from this energy.`
+				});
+				return;
+			}
 		}
 		if (fuel && !isElectricity(fuel) && materialInput && materialTarget) {
 			const materialKind =
@@ -1082,22 +1113,19 @@ export function createConverter(data: DataBundle): Converter {
 				],
 				massExactness
 			);
+			let massBounds: ConversionResult['range'];
 			if (hvMass.jPerBaseRange) {
 				// Reciprocals reverse the interval for positive amounts.
 				const { low, high } = hvMass.jPerBaseRange;
 				const negative = isNegativeValue(energyJ);
 				const digits = sigFigsFor(massExactness);
+				massBounds = {
+					low: energyToAmountBase(energyJ, negative ? low : high),
+					high: energyToAmountBase(energyJ, negative ? high : low)
+				};
 				mass.range = {
-					low: roundToSigFigs(
-						energyToAmountBase(energyJ, negative ? low : high),
-						digits,
-						Decimal.ROUND_FLOOR
-					),
-					high: roundToSigFigs(
-						energyToAmountBase(energyJ, negative ? high : low),
-						digits,
-						Decimal.ROUND_CEIL
-					)
+					low: roundToSigFigs(massBounds.low, digits, Decimal.ROUND_FLOOR),
+					high: roundToSigFigs(massBounds.high, digits, Decimal.ROUND_CEIL)
 				};
 			}
 			builder.add({ ...mass, basis });
@@ -1120,6 +1148,14 @@ export function createConverter(data: DataBundle): Converter {
 					],
 					massExactness
 				);
+				if (massBounds) {
+					const digits = sigFigsFor(massExactness);
+					const toLiters = (kg: string) => new Decimal(kg).times(1000).div(dens.kgPerM3).toFixed();
+					volume.range = {
+						low: roundToSigFigs(toLiters(massBounds.low), digits, Decimal.ROUND_FLOOR),
+						high: roundToSigFigs(toLiters(massBounds.high), digits, Decimal.ROUND_CEIL)
+					};
+				}
 				builder.add({
 					...volume,
 					basis,
@@ -1641,6 +1677,7 @@ export function createConverter(data: DataBundle): Converter {
 			let pathExactness: Exactness = 'exact';
 			let factorBasis: HeatingBasis | undefined;
 			let amountRow: ConversionResult | undefined;
+			let energyBounds: EnergyForBasis['joulesRange'];
 			const assumptions: Assumption[] = [];
 			if (kind === 'volume') {
 				amountBase = amount.volumeM3;
@@ -1655,6 +1692,9 @@ export function createConverter(data: DataBundle): Converter {
 					pathExactness = heatingValueExactness(energy.hv);
 					factorBasis = energy.hv.basis;
 					amountRow = builder.resultFor(energy.via === 'per_mass' ? 'kilogram' : 'liter');
+					// Deriving mass and then energy on the same basis must not
+					// introduce a spread into a fixed energy input.
+					if (!amountRow?.basis) energyBounds = energy.joulesRange;
 					assumptions.push(hvBasisAssumption(fuel, energy.hv));
 				}
 			}
@@ -1682,6 +1722,18 @@ export function createConverter(data: DataBundle): Converter {
 			}
 			const unitId = isCo2e ? 'kilogram_co2e' : 'kilogram_co2';
 			const massDisplay = kgToKgDisplay(applied.massKg);
+			let range: ConversionResult['range'];
+			if (energyBounds) {
+				const low = applyFactor(factor, energyBounds.low);
+				const high = applyFactor(factor, energyBounds.high);
+				if (low && high) {
+					const digits = sigFigsFor(exactness);
+					range = {
+						low: roundToSigFigs(low.massKg, digits, Decimal.ROUND_FLOOR),
+						high: roundToSigFigs(high.massKg, digits, Decimal.ROUND_CEIL)
+					};
+				}
+			}
 
 			const warnings: Warning[] = [representativeValueWarning()];
 			if (biogenic) warnings.push(biogenicCo2Warning());
@@ -1696,11 +1748,14 @@ export function createConverter(data: DataBundle): Converter {
 				unit_label: applied.displayUnit,
 				category: 'emissions',
 				exactness,
+				range,
 				basis: amountRow?.basis ?? factorBasis,
 				biogenic: biogenic || undefined,
 				region: factor.region,
 				year: factor.year,
-				explanation: emissionExplanation(factor, amountRow?.basis, factorBasis),
+				explanation:
+					emissionExplanation(factor, amountRow?.basis, factorBasis) +
+					(range ? ' · Range varies the heating value at a fixed emission factor.' : ''),
 				formula: step(
 					// The amount in the factor's OWN unit, so the line multiplies out.
 					// It used to read "coking coal amount × 3.16465002 kg_co2e_per_kg"
