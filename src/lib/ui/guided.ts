@@ -121,6 +121,12 @@ export function canChooseTarget(task: GuidedTask, from: Unit, target: Unit): boo
 	return false;
 }
 
+/** Reverse a selected unit pair, keeping the input exactly as typed. */
+export function swapUnits(form: GuidedState): GuidedState {
+	if (form.task !== 'units' || !form.targetId) return form;
+	return { ...form, unitId: form.targetId, targetId: form.unitId };
+}
+
 /** The text a unit is written as in a composed query. */
 export function unitToken(unit: Unit): string {
 	return unit.symbols[0] ?? unit.names[0];

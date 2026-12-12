@@ -23,6 +23,7 @@
 		defaultState,
 		guidedIssue,
 		priceablePerUnits,
+		swapUnits,
 		unitDimensions,
 		type GuidedState,
 		type GuidedTask
@@ -321,14 +322,40 @@
 		{#if form.task === 'units'}
 			{@render amountField(fid('amount'), 'Amount', 'amount')}
 			{@render unitSelect(fid('unit'), 'From', unitOptions, 'unitId')}
-			<div class="col-span-2">
-				{@render unitSelect(
-					fid('target'),
-					'To',
-					targetOptions,
-					'targetId',
-					'Every unit of this kind'
-				)}
+			<div class="col-span-2 flex min-w-0 items-end gap-2">
+				<div class="min-w-0 flex-1">
+					{@render unitSelect(
+						fid('target'),
+						'To',
+						targetOptions,
+						'targetId',
+						'Every unit of this kind'
+					)}
+				</div>
+				{#if form.targetId}
+					<button
+						type="button"
+						class="inline-flex h-[42px] items-center gap-1.5 rounded-lg border px-3 text-sm font-medium hover:bg-[var(--surface-2)]"
+						style="border-color:var(--border-input);color:var(--accent)"
+						title="Swap units and keep the amount"
+						aria-label="Swap units"
+						onclick={() => {
+							form = swapUnits(form);
+							onchange();
+						}}
+					>
+						<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+							<path
+								d="M3 7h17l-4-4m5 14H4l4 4"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+							/>
+						</svg>
+						Swap
+					</button>
+				{/if}
 			</div>
 		{:else if form.task === 'fuel'}
 			{@render amountField(fid('amount'), 'Amount', 'amount')}
