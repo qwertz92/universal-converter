@@ -199,3 +199,10 @@ it('asks for duration before pricing emissions from power', () => {
 	const cost = rows('5 kW electricity at 100 EUR/t CO2e').find((r) => r.category === 'cost');
 	expect(cost).toMatchObject({ raw: null, missing: ['time'] });
 });
+
+it('shows the unrounded subtotal when the finite volume would give the wrong cent', () => {
+	const cost = rows('55.18 kW biodiesel for 1000 s at 1.515 EUR/L').find(
+		(r) => r.category === 'cost'
+	);
+	expect(cost?.formula).toContain('2.525 EUR → 2.53 EUR');
+});

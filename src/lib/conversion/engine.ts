@@ -507,12 +507,20 @@ export function createConverter(data: DataBundle): Converter {
 		// on a tariff nobody sourced. A number containing the reader's own input is
 		// at best a user assumption, whatever the rest of the chain was; the
 		// underlying quality is named in the explanation instead.
+		// A recurring quantity printed as a finite decimal may fall on the
+		// opposite side of a half-cent. Show the actual subtotal in that case.
+		const roundedTotal = formatMoney(total);
+		const printedProduct = new ExtendedDecimal(row.raw).times(price.amount);
+		const formula =
+			formatMoney(printedProduct) === roundedTotal
+				? `${row.raw} ${unitLabel(perUnit)} × ${price.amount} ${label} = ${roundedTotal} ${price.currency}`
+				: `At ${price.amount} ${label} for ~${row.value?.replace(/^~/, '')} ${unitLabel(perUnit)}, the subtotal before rounding is ${total.toFixed()} ${price.currency} → ${roundedTotal} ${price.currency}`;
 		const underlying = row.exactness;
 		const exactness: Exactness = 'user_assumption';
 		builder.add({
 			// Money is read to the cent, so this is rounded for display rather than
 			// shown to the engine's full internal precision.
-			value: `~${formatMoney(total)}`,
+			value: `~${roundedTotal}`,
 			raw: total.toFixed(),
 			unit_id: CURRENCY_UNIT_ID,
 			unit_label: price.currency,
@@ -524,7 +532,7 @@ export function createConverter(data: DataBundle): Converter {
 			biogenic: row.biogenic,
 			range: scaledRange(row, price.amount),
 			exactness,
-			formula: `${row.raw} ${unitLabel(perUnit)} × ${price.amount} ${label} = ${formatMoney(total)} ${price.currency}`,
+			formula,
 			assumptions: [
 				...row.assumptions,
 				{
@@ -534,7 +542,7 @@ export function createConverter(data: DataBundle): Converter {
 			],
 			warnings: row.warnings,
 			source_refs: row.source_refs,
-			explanation: `${formatMoney(total)} ${price.currency} at your rate of ${price.amount} ${label}. The rate is yours, not a published figure, so this cost is only as good as it is; the quantity it multiplies is ${underlying.replace(/_/g, ' ')}.${row.category === 'emissions' && row.explanation ? ' ' + row.explanation : ''}`
+			explanation: `${roundedTotal} ${price.currency} at your rate of ${price.amount} ${label}. The rate is yours, not a published figure, so this cost is only as good as it is; the quantity it multiplies is ${underlying.replace(/_/g, ' ')}.${row.category === 'emissions' && row.explanation ? ' ' + row.explanation : ''}`
 		});
 	}
 
