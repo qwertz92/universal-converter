@@ -19,6 +19,11 @@ import type {
 	ParseError,
 	Unit
 } from '#lib/conversion/types.js';
+import {
+	checkMagnitude,
+	MAX_INPUT_LENGTH,
+	normalizeNumberWithWarning
+} from '#lib/conversion/parser.js';
 import { canConvertWithinDimension } from '#lib/units/exact-conversions.js';
 
 export type GuidedTask = 'units' | 'fuel' | 'electricity' | 'power' | 'cost';
@@ -156,13 +161,12 @@ export function composeFuelPick(q: ParsedQuery, fuel: Fuel, units: Unit[]): stri
 	return parts.join(' ');
 }
 
-/**
- * A typed amount the parser will accept: digits with one decimal separator,
- * a leading separator (".5") and an exponent ("1e3", as a shared link may
- * carry it).
- */
+/** Accept only a single number, using the parser's grouping and decimal conventions. */
 export function isAmount(text: string): boolean {
-	return /^\s*[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:[eE][-+]?\d+)?\s*$/.test(text);
+	const raw = text.trim();
+	if (!raw || raw.length > MAX_INPUT_LENGTH) return false;
+	const { value } = normalizeNumberWithWarning(raw);
+	return /^[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(value);
 }
 
 type GuidedNumber = 'amount' | 'durationAmount' | 'price';
@@ -170,7 +174,17 @@ type GuidedNumber = 'amount' | 'durationAmount' | 'price';
 /** Report the first incomplete number in tab order, considering only visible fields. */
 export function guidedIssue(s: GuidedState): { field: GuidedNumber; message: string } | undefined {
 	function check(field: GuidedNumber, name: string) {
-		if (isAmount(s[field])) return;
+		const raw = s[field].trim();
+		if (isAmount(raw)) {
+			if (field === 'price' && /[eE]/.test(raw)) {
+				return { field, message: 'Enter a plain decimal price, e.g. 0.01.' };
+			}
+			if (field !== 'amount' && raw.startsWith('-')) {
+				return { field, message: 'Enter a ' + name + ' of zero or more.' };
+			}
+			const { value } = normalizeNumberWithWarning(raw);
+			if (!checkMagnitude(value, raw)) return;
+		}
 		const message = s[field].trim()
 			? `Enter a valid ${name}, e.g. 1.5.`
 			: `Enter ${name === 'amount' ? 'an' : 'a'} ${name}.`;

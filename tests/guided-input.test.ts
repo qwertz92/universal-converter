@@ -21,3 +21,23 @@ it('asks for missing fields in tab order and ignores unused fields', () => {
 	expect(guidedIssue({ ...cost, amount: '1,5', price: '0' })).toBeUndefined();
 	expect(guidedIssue({ ...defaultState('power'), durationAmount: '1e2' })).toBeUndefined();
 });
+
+it.each([
+	['power', 'durationAmount', '-1'],
+	['power', 'durationAmount', '1e31'],
+	['fuel', 'amount', '1e-31'],
+	['cost', 'price', '-0.1'],
+	['cost', 'price', '1e-2'],
+	['cost', 'price', '1 2'],
+	['units', 'amount', '1,2.3'],
+	['units', 'amount', '0x10']
+] as const)('keeps an unsupported %s field %s (%s) editable', (task, field, value) => {
+	expect(guidedIssue({ ...defaultState(task), [field]: value })?.field).toBe(field);
+});
+
+it.each(['1 000', '1 000,25', '1,000.25', '1.000,25', '+1e3', '0'])(
+	'allows duration %s',
+	(durationAmount) => {
+		expect(guidedIssue({ ...defaultState('power'), durationAmount })).toBeUndefined();
+	}
+);
