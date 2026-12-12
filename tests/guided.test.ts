@@ -67,7 +67,7 @@ describe('a shared query opens the form that can say all of it', () => {
 		['1000 kWh at 0.32 EUR/kWh', 'cost'],
 		['100 m³ natural gas at 0.09 EUR/kWh', 'cost']
 	])('%s → %s, and composes back to the same question', (text, task) => {
-		const state = stateFromQuery(parse(text));
+		const state = stateFromQuery(parse(text), units);
 		if (!state) throw new Error(`"${text}" opened no form`);
 		expect(state.task).toBe(task);
 		const again = parse(composeQuery(state, units, fuels)!);
@@ -81,14 +81,14 @@ describe('a shared query opens the form that can say all of it', () => {
 		expect(again.price?.per_unit_id).toBe(original.price?.per_unit_id);
 	});
 
-	it('a target equal to the unit is dropped, not left as a blank select', () => {
-		expect(stateFromQuery(parse('5 kg diesel to kg'))?.targetId).toBe('');
+	it('a target equal to the source unit stays in text mode', () => {
+		expect(stateFromQuery(parse('5 kg diesel to kg'), units)).toBeUndefined();
 	});
 
 	it.each(['100 kWh at 85% efficiency', '100 kWh at 3.5 COP'])(
 		'%s has no form that can hold it → undefined (text mode)',
 		(text) => {
-			expect(stateFromQuery(parse(text))).toBeUndefined();
+			expect(stateFromQuery(parse(text), units)).toBeUndefined();
 		}
 	);
 });

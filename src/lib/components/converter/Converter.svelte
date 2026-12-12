@@ -11,8 +11,8 @@
 	 * URL state (`?q=`, `?basis=`) keeps conversions shareable in either mode;
 	 * a shared query opens in the guided form when one can express all of it.
 	 */
-	import { tick, untrack } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { onDestroy, tick, untrack } from 'svelte';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { browser } from '$app/env';
@@ -65,24 +65,30 @@
 
 	const units = allUnits();
 	const fuels = allFuels();
+	const knownGrid = gridIntensityOptions();
 
 	// ---- state ----------------------------------------------------------------
-	// One-time seed from the URL. Only read searchParams in the browser: during
-	// prerender the page has no request URL and accessing it throws (SSG).
+	// Only read searchParams in the browser. The prerendered page has no request URL.
 	const initial: ConverterUrlState = untrack(() =>
-		syncUrl && browser ? readUrlState(page.url, gridIntensityOptions()) : { q: '', basis: 'lhv' }
+		syncUrl && browser ? readUrlState(page.url, knownGrid) : { q: '', basis: 'lhv' }
 	);
-	// ---- mode -----------------------------------------------------------------
-	// A first visit opens the guided form with a worked example (10 L diesel),
-	// so the page shows what it does before anyone types. A shared ?q= opens in
-	// the form that can say all of it — or in the text mode when none can (an
-	// efficiency, a duration with a target), rather than dropping part of it.
+	const initialPin = untrack(() =>
+		syncUrl && browser ? decodePin(page.url.searchParams.get('pin'), units) : {}
+	);
 	const DEFAULT_TASK = 'fuel';
-	const initialForm: GuidedState | undefined = untrack(() => {
-		if (!initial.q.trim()) return defaultState(DEFAULT_TASK);
-		const parsed = engine().parse(initial.q);
-		return parsed.ok ? stateFromQuery(parsed.query) : undefined;
-	});
+	const example = composeQuery(defaultState(DEFAULT_TASK), units, fuels) ?? '';
+
+	function guidedState(text: string): GuidedState | undefined {
+		const parsed = engine().parse(text);
+		return parsed.ok ? stateFromQuery(parsed.query, units) : undefined;
+	}
+
+	function gridSelection(url: ConverterUrlState): string {
+		return url.region !== undefined && url.year !== undefined ? `${url.region}|${url.year}` : '';
+	}
+
+	const initialText = initial.q.trim() ? initial.q : example;
+	const initialForm = initialPin.from || initialPin.to ? undefined : guidedState(initialText);
 	let mode = $state<'guided' | 'text'>(initialForm ? 'guided' : 'text');
 	let showOptions = $state(false);
 	const uid = $props.id();
@@ -90,19 +96,10 @@
 	let form = $state<GuidedState>(initialForm ?? defaultState(DEFAULT_TASK));
 	const composed = $derived(composeQuery(form, units, fuels));
 
-	let queryText = $state(
-		initial.q || (composeQuery(defaultState(DEFAULT_TASK), units, fuels) ?? '')
-	);
+	let queryText = $state(initialText);
 	let basis = $state<HeatingBasis>(initial.basis);
 	// Grid region/year for electricity (rulebook §C.6), encoded "region|year"; '' = unset.
-	let grid = $state(
-		initial.region !== undefined && initial.year !== undefined
-			? `${initial.region}|${initial.year}`
-			: ''
-	);
-	const initialPin = untrack(() =>
-		syncUrl && browser ? decodePin(page.url.searchParams.get('pin'), units) : {}
-	);
+	let grid = $state(gridSelection(initial));
 
 	/** Decode the `grid` selection into engine options ({} when unset/invalid). */
 	function gridParts(g: string): Pick<EngineOptions, 'region' | 'year'> {
@@ -170,17 +167,18 @@
 	 */
 	function setPin(unitId: string | undefined): void {
 		pin = unitId ? { ...pin, from: unitId } : {};
-		if (queryText.trim()) {
-			runConversion(queryText);
-			pushUrl();
-		}
+		runConversion(queryText);
+		pushUrl();
 	}
 
 	// ---- conversion -----------------------------------------------------------
+	let appliedOptions: { basis: HeatingBasis; grid: string } | undefined;
+
 	function runConversion(text: string): HistoryEntry | undefined {
 		// Any conversion supersedes a keystroke still waiting in the debounce —
 		// otherwise the queued older text would overwrite this result.
 		debouncedRun.cancel();
+		appliedOptions = { basis, grid };
 		currentHistory = undefined;
 		const trimmed = text.trim();
 		if (trimmed === '') {
@@ -209,7 +207,10 @@
 		return entry;
 	}
 
-	const debouncedRun = debounce((t: string) => runConversion(t), 260);
+	const debouncedRun = debounce((t: string) => {
+		runConversion(t);
+		pushUrl();
+	}, 260);
 
 	// The worked example a first visit opens with is computed during render, on
 	// the server and in the browser alike, so the prerendered page already shows
@@ -221,10 +222,11 @@
 	// ---- guided mode ----------------------------------------------------------
 	/** Re-run after a form edit. Debounced, and it reads the form only when it
 	 *  fires, so it never sees a half-applied input event. */
-	const applyGuided = debounce(() => {
-		// A switch back to text within the debounce must not be overwritten.
+	let formEdited = false;
+	function applyForm(): void {
 		if (mode !== 'guided') return;
 		if (!composed) return; // keep the last answer (dimmed) while a field is incomplete
+		formEdited = false;
 		queryText = composed;
 		const entry = runConversion(queryText);
 		pushUrl();
@@ -232,7 +234,8 @@
 		if (entry && composed !== composeQuery(defaultState(form.task), units, fuels)) {
 			rememberSoon(entry);
 		}
-	}, 150);
+	}
+	const applyGuided = debounce(applyForm, 150);
 	const rememberSoon = debounce((entry: HistoryEntry) => remember(entry), 1500);
 
 	// A typed query no form can hold ("100 kWh at 85% efficiency", a half-typed
@@ -244,6 +247,7 @@
 	/** A form edit by the reader: what was held is no longer what they want. */
 	function onFormChange(): void {
 		heldText = undefined;
+		formEdited = true;
 		applyGuided();
 	}
 
@@ -263,35 +267,38 @@
 
 	function setMode(next: 'guided' | 'text', focusField = true): void {
 		if (next === mode) return;
+		applyGuided.cancel();
 		if (next === 'text') {
 			if (heldText !== undefined) {
 				queryText = heldText;
 				heldText = undefined;
 				runConversion(queryText);
 				pushUrl();
-			} else if (composed && composed !== queryText) {
-				// An edit still inside applyGuided's debounce: that run now returns
-				// early (mode is text), so convert here or the result lags the field.
-				queryText = composed;
-				runConversion(queryText);
-				pushUrl();
+			} else if (formEdited) {
+				applyForm();
 			}
+			formEdited = false;
 			mode = 'text';
 			if (focusField) void tick().then(() => document.getElementById('uc-query')?.focus());
 			return;
 		}
-		const parsed = engine().parse(effectiveQuery(queryText).text);
-		const state = parsed.ok ? stateFromQuery(parsed.query) : undefined;
-		heldText = state || !queryText.trim() ? undefined : queryText;
+		const text = effectiveQuery(queryText).text;
+		const state = guidedState(text);
+		heldText = state || !text ? undefined : text;
 		form = state ?? defaultState(DEFAULT_TASK);
+		// Any units supplied by a pin are now explicit in the query. Do not carry
+		// a text-mode pin into guided calculations where it cannot be seen.
+		pin = {};
 		mode = 'guided';
-		applyGuided();
+		queryText = state ? text : example;
+		runConversion(queryText);
+		pushUrl();
 	}
 
 	/** Open a saved or recent query in whichever mode can show it. */
 	function openQuery(query: string): void {
-		const parsed = engine().parse(query);
-		const state = parsed.ok ? stateFromQuery(parsed.query) : undefined;
+		formEdited = false;
+		const state = guidedState(query);
 		if (mode === 'guided' && state) form = state;
 		else if (mode === 'guided') mode = 'text';
 	}
@@ -307,8 +314,15 @@
 	 * component state — keeps it visible, editable and shareable.
 	 */
 	function appendClause(clause: string): void {
-		queryText = `${queryText.trim()} ${clause}`.trim();
-		runConversion(queryText);
+		applyGuided.cancel();
+		rememberSoon.cancel();
+		heldText = undefined;
+		// Materialize the pinned unit before appending: "5 for 24 h" is not a
+		// bare number, so a pin would no longer supply the source unit.
+		const text = resultSet?.input.original_input ?? effectiveQuery(queryText).text;
+		queryText = `${text} ${clause}`;
+		openQuery(queryText);
+		remember(runConversion(queryText));
 		pushUrl();
 	}
 
@@ -355,6 +369,38 @@
 			reset: false
 		});
 	}
+
+	function cancelPending(): void {
+		debouncedRun.cancel();
+		applyGuided.cancel();
+		rememberSoon.cancel();
+	}
+
+	beforeNavigate(({ type }) => {
+		if (type !== 'goto') cancelPending();
+	});
+
+	afterNavigate(({ from, to, type }) => {
+		// The other converter mount initializes from the new URL on route changes.
+		// Converter edits also navigate, but have already applied their state.
+		if (!syncUrl || type === 'goto' || !from || !to || from.url.pathname !== to.url.pathname) {
+			return;
+		}
+		if (from.url.search === to.url.search) return;
+		const state = readUrlState(to.url, knownGrid);
+		queryText = state.q.trim() ? state.q : example;
+		basis = state.basis;
+		grid = gridSelection(state);
+		pin = decodePin(to.url.searchParams.get('pin'), units);
+		const nextForm = pin.from || pin.to ? undefined : guidedState(queryText);
+		mode = nextForm ? 'guided' : 'text';
+		form = nextForm ?? defaultState(DEFAULT_TASK);
+		formEdited = false;
+		heldText = undefined;
+		runConversion(queryText);
+	});
+
+	onDestroy(cancelPending);
 
 	let recent = $state<HistoryEntry[]>([]);
 	let saved = $state<SavedEntry[]>([]);
@@ -432,16 +478,18 @@
 	 * whole query is replaced, which is what those chips mean.
 	 */
 	function onErrorPick(text: string, replaces?: string): void {
+		cancelPending();
 		heldText = undefined;
 		if (!replaces) {
 			queryText = text;
 		} else {
 			const escaped = replaces.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-			const pattern = new RegExp(`(^|\\s)${escaped}(?=\\s|$)`, 'i');
+			const pattern = new RegExp(`(^|\\s|/)${escaped}(?=\\s|[?]|$)`, 'i');
 			queryText = pattern.test(queryText)
 				? queryText.replace(pattern, `$1${text}`)
 				: `${queryText.replace(/\S+\s*$/, '')}${text}`;
 		}
+		openQuery(queryText);
 		submit();
 	}
 
@@ -484,19 +532,15 @@
 	let settled = $state(false);
 	let booted = false;
 	$effect(() => {
-		const _basis = basis; // track basis changes
-		const _grid = grid; // track grid region/year changes
-		const _pin = `${pin.from ?? ''}>${pin.to ?? ''}`; // track pin changes
-		void _basis;
-		void _grid;
-		void _pin;
+		const activeBasis = basis;
+		const activeGrid = grid;
 		if (!browser) return;
 		untrack(() => {
 			if (!booted) {
 				recent = readRecent(store);
 				saved = readSaved(store);
 			}
-			if (queryText.trim()) {
+			if (!booted || appliedOptions?.basis !== activeBasis || appliedOptions.grid !== activeGrid) {
 				runConversion(queryText);
 				if (booted) pushUrl();
 			}

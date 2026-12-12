@@ -19,9 +19,9 @@
 		CURRENCIES,
 		GUIDED_TASKS,
 		answerableTargets,
+		canChooseTarget,
 		defaultState,
 		priceablePerUnits,
-		targetDimensions,
 		unitDimensions,
 		type GuidedState,
 		type GuidedTask
@@ -99,12 +99,12 @@
 	// listed so a shared link asking for one still shows it, and gets its honest
 	// "no path" row.
 	const answerable = $derived(
-		form.task === 'fuel'
+		form.task === 'fuel' && unit
 			? new Set(
 					answerableTargets(
 						form.unitId,
 						form.fuelId,
-						units.filter((u) => targetDimensions('fuel', unit).includes(u.dimension)),
+						units.filter((u) => !!unit && canChooseTarget('fuel', unit, u)),
 						units,
 						fuels,
 						convert
@@ -113,12 +113,14 @@
 			: undefined
 	);
 	const targetOptions = $derived(
-		unitGroups(targetDimensions(form.task, unit))
+		unitGroups(form.task === 'fuel' ? unitDimensions('units') : unit ? [unit.dimension] : [])
 			.map((g) => ({
 				...g,
 				units: g.units.filter(
 					(u) =>
-						u.id !== form.unitId && (!answerable || answerable.has(u.id) || u.id === form.targetId)
+						unit &&
+						canChooseTarget(form.task, unit, u) &&
+						(!answerable || answerable.has(u.id) || u.id === form.targetId)
 				)
 			}))
 			.filter((g) => g.units.length > 0)
@@ -171,11 +173,7 @@
 		const target = units.find((u) => u.id === form.targetId);
 		// Also when the target IS the new unit: the target list leaves the
 		// input unit out, so the select would show blank while still sending it.
-		if (
-			target &&
-			next &&
-			(target.id === next.id || !targetDimensions(form.task, next).includes(target.dimension))
-		) {
+		if (target && next && !canChooseTarget(form.task, next, target)) {
 			form.targetId = '';
 		}
 		dropUnanswerableTarget();

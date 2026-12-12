@@ -19,6 +19,7 @@ import type {
 	ParseError,
 	Unit
 } from '#lib/conversion/types.js';
+import { canConvertWithinDimension } from '#lib/units/exact-conversions.js';
 
 export type GuidedTask = 'units' | 'fuel' | 'electricity' | 'power' | 'cost';
 
@@ -109,12 +110,15 @@ export function unitDimensions(task: GuidedTask): Dimension[] {
 	return TASK_DIMENSIONS[task];
 }
 
-/** Target units for the "show as" field: the dimensions a result can come out in. */
-export function targetDimensions(task: GuidedTask, unit: Unit | undefined): Dimension[] {
-	if (task === 'units') return unit ? [unit.dimension] : [];
+/** Whether a target can be represented in this task's form. */
+export function canChooseTarget(task: GuidedTask, from: Unit, target: Unit): boolean {
+	if (from.id === target.id) return false;
+	if (task === 'units') return canConvertWithinDimension(from, target);
 	if (task === 'fuel')
-		return ['energy', 'mass', 'volume', 'emission_mass_co2', 'emission_mass_co2e'];
-	return [];
+		return ['energy', 'mass', 'volume', 'emission_mass_co2', 'emission_mass_co2e'].includes(
+			target.dimension
+		);
+	return false;
 }
 
 /** The text a unit is written as in a composed query. */
@@ -152,7 +156,7 @@ export function composeFuelPick(q: ParsedQuery, fuel: Fuel, units: Unit[]): stri
  * carry it).
  */
 export function isAmount(text: string): boolean {
-	return /^\s*-?(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:[eE][-+]?\d+)?\s*$/.test(text);
+	return /^\s*[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:[eE][-+]?\d+)?\s*$/.test(text);
 }
 
 /** The engine's text entry point, injected so these helpers stay testable. */
@@ -254,22 +258,35 @@ export function composeQuery(s: GuidedState, units: Unit[], fuels: Fuel[]): stri
  * The form that reproduces a parsed query, or undefined when no form can say
  * all of it. Losing part of a shared question would answer a different one.
  */
-export function stateFromQuery(q: ParsedQuery): GuidedState | undefined {
+export function stateFromQuery(q: ParsedQuery, units: Unit[]): GuidedState | undefined {
 	if (q.efficiency) return undefined;
+	const from = units.find((unit) => unit.id === q.unit_id);
+	const target = units.find((unit) => unit.id === q.target_unit_id);
+	if (!from || (q.target_unit_id && !target)) return undefined;
 	const base = blank('units', q.value, q.unit_id);
-	// "5 kg diesel to kg" asks for the input unit itself; the target lists
-	// leave it out, so keeping it would show a blank select.
-	const targetId = q.target_unit_id === q.unit_id ? '' : (q.target_unit_id ?? '');
 
-	if (q.price) {
-		if (q.time || q.target_unit_id) return undefined;
+	const { price } = q;
+	if (price) {
+		const per = units.find((unit) => unit.id === price.per_unit_id);
+		const dimensions = unitDimensions('cost');
+		if (
+			q.time ||
+			target ||
+			q.fuel_id === 'electricity' ||
+			!dimensions.includes(from.dimension) ||
+			!per ||
+			!dimensions.includes(per.dimension) ||
+			!CURRENCIES.some((currency) => currency === price.currency)
+		) {
+			return undefined;
+		}
 		return {
 			...base,
 			task: 'cost',
 			fuelId: q.fuel_id ?? '',
-			price: q.price.amount,
-			currency: q.price.currency,
-			perUnitId: q.price.per_unit_id
+			price: price.amount,
+			currency: price.currency,
+			perUnitId: price.per_unit_id
 		};
 	}
 	if (q.time) {
@@ -285,9 +302,8 @@ export function stateFromQuery(q: ParsedQuery): GuidedState | undefined {
 		if (q.target_unit_id || q.dimension !== 'energy') return undefined;
 		return { ...base, task: 'electricity', fuelId: 'electricity' };
 	}
-	if (q.fuel_id) {
-		if (!unitDimensions('fuel').includes(q.dimension)) return undefined;
-		return { ...base, task: 'fuel', fuelId: q.fuel_id, targetId };
-	}
-	return { ...base, task: 'units', targetId };
+	const task = q.fuel_id ? 'fuel' : 'units';
+	if (!unitDimensions(task).includes(from.dimension)) return undefined;
+	if (target && !canChooseTarget(task, from, target)) return undefined;
+	return { ...base, task, fuelId: q.fuel_id ?? '', targetId: q.target_unit_id ?? '' };
 }
