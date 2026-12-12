@@ -19,7 +19,7 @@ import type { ConversionResultSet, EngineOptions, ParseError } from '#lib/conver
 import { APP_VERSION } from '#lib/version.js';
 
 /** Bumped when the response shape changes; mirrors the app version line. */
-export const API_VERSION = '0.2-draft';
+export const API_VERSION = '0.6-draft';
 
 const EXACTNESS_NOTE =
 	'Every result carries an `exactness` level (exact | standard_definition | source_based | ' +

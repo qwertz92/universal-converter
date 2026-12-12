@@ -51,6 +51,14 @@ describe('GET /api/convert — success shape', () => {
 		expect(JSON.parse(JSON.stringify(body))).toEqual(body);
 	});
 
+	it('identifies the response format on both successful and rejected requests', () => {
+		for (const query of ['?q=6+kWh+to+kW+for+3+h', '?q=1+kWh&q=2+kWh']) {
+			const res = req(query);
+			expect(res.headers['x-api-version']).toBe('0.6-draft');
+			expect(res.body.api_version).toBe('0.6-draft');
+		}
+	});
+
 	it('?q=1 L diesel → sourced fuel pipeline results with source_refs', () => {
 		const res = req('?q=1+L+diesel');
 		expect(res.status).toBe(200);

@@ -5,6 +5,7 @@ All notable changes to Universal Converter. Versioning follows semver
 
 ## 0.6.1 — 2026-12-12
 
+- The response version is now `0.6-draft`. New optional fields identify the input duration and the region, year and biogenic status of emission results.
 - Convert energy to average power over an explicit duration. Compound units now use the correct scale and keep CO₂ separate from CO₂e.
 - Keep fuel calculations on the chosen heating basis. Show ranges, grid region and year, and combustion qualifications where the value appears.
 - Round prices after converting the full quantity. Reject malformed amounts and repeated API parameters, and ask which gallon a price uses.

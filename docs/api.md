@@ -36,7 +36,7 @@ when a separate figure on the other basis is available.
 
 ```jsonc
 {
-	"api_version": "0.2-draft",
+	"api_version": "0.6-draft",
 	"exactness_note": "…",
 	"result": {
 		"input": { "value": "1", "unit_id": "liter", "unit_label": "L", "fuel_id": "diesel", … },
@@ -90,7 +90,7 @@ presentation stubs (`value: null`) — API consumers should read the set-level
 
 ```jsonc
 {
-	"api_version": "0.2-draft",
+	"api_version": "0.6-draft",
 	"error": {
 		"kind": "unknown_unit", // or missing_query | invalid_parameter | ambiguous_unit |
 		// unknown_fuel | no_unit | missing_value | empty_input
