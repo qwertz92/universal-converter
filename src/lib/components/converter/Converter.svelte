@@ -149,12 +149,7 @@
 	const controlOwner = $derived.by<{ region?: ConversionResult; time?: ConversionResult }>(() => {
 		const rows = resultSet?.groups.flatMap((g) => g.results) ?? [];
 		return {
-			region: rows.find(
-				(r) =>
-					r.category === 'emissions' &&
-					r.exactness === 'context_required' &&
-					r.missing?.includes('region')
-			),
+			region: rows.find((r) => r.exactness === 'context_required' && r.missing?.includes('region')),
 			time: rows.find((r) => r.exactness === 'context_required' && r.missing?.includes('time'))
 		};
 	});
@@ -592,8 +587,27 @@
 		const head = answer
 			? `${subject} = ${answer.value} ${answer.unit_label}${resultContextLabel(answer) ? ', ' + resultContextLabel(answer) : ''}. `
 			: '';
+		// Without a requested target, announce the computed outcome of a
+		// duration or tariff action too, including the applicable grid scope.
+		const highlights =
+			!answer && (duration || rows.some((r) => r.category === 'cost'))
+				? rows
+						.filter(
+							(r) =>
+								r.value !== null &&
+								(r.category === 'cost' ||
+									r.category === 'emissions' ||
+									(duration &&
+										((r.category === 'energy' && r.unit_id === 'kilowatt_hour') ||
+											(r.category === 'power' && r.unit_id === 'kilowatt'))))
+						)
+						.map(
+							(r) => [r.value, r.unit_label, resultContextLabel(r)].filter(Boolean).join(' ') + '. '
+						)
+						.join('')
+				: '';
 		const warned = resultSet.warnings.length;
-		return `${head}${answered} values in ${resultSet.groups.length} groups${warned ? `, ${warned} ${warned === 1 ? 'warning' : 'warnings'}` : ''}.`;
+		return `${head}${highlights}${answered} values in ${resultSet.groups.length} groups${warned ? `, ${warned} ${warned === 1 ? 'warning' : 'warnings'}` : ''}.`;
 	});
 
 	// Does the current result set contain a "pick a fuel" context prompt?
