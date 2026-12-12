@@ -463,7 +463,15 @@
 	function submit(): void {
 		remember(runConversion(queryText));
 		pushUrl();
-		revealResults();
+		if (queryText.trim()) void revealResults(true);
+	}
+
+	function confirmForm(): void {
+		applyGuided.cancel();
+		if (formEdited) applyForm();
+		rememberSoon.cancel();
+		remember(currentHistory);
+		void revealResults(true);
 	}
 
 	/**
@@ -768,6 +776,7 @@
 				{units}
 				{fuels}
 				onchange={onFormChange}
+				onconfirm={confirmForm}
 				{composed}
 				held={heldText}
 				onedittext={() => setMode('text')}

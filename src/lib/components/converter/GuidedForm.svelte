@@ -36,6 +36,7 @@
 		units,
 		fuels,
 		onchange,
+		onconfirm,
 		composed,
 		held,
 		onedittext
@@ -48,6 +49,7 @@
 		fuels: Fuel[];
 		/** Called after every edit; the parent re-runs the conversion. */
 		onchange: () => void;
+		onconfirm: () => void;
 		/** The query the form currently stands for, if complete. */
 		composed: string | undefined;
 		/** The active typed query while the form cannot represent it. */
@@ -215,6 +217,18 @@
 			{id}
 			type="text"
 			inputmode="decimal"
+			enterkeyhint="go"
+			onkeydown={(event) => {
+				if (event.key !== 'Enter' || event.isComposing) return;
+				event.preventDefault();
+				if (issue) {
+					document
+						.getElementById(fid(issue.field === 'durationAmount' ? 'duration' : issue.field))
+						?.focus();
+				} else if (composed) {
+					onconfirm();
+				}
+			}}
 			autocomplete="off"
 			aria-invalid={issue?.field === bindTo || undefined}
 			aria-describedby={issue?.field === bindTo ? fid('error') : undefined}
