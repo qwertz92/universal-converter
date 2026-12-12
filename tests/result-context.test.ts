@@ -74,3 +74,17 @@ it('qualifies charges computed from separately reported CO₂, including in CSV'
 		.find((line) => line.startsWith('Cost,EUR,'));
 	expect(csv).toContain('Biogenic CO₂ (outside the scopes) · UK 2025');
 });
+
+it('keeps the metric and system boundary when sharing a grid emission charge', () => {
+	const result = convert('1 kWh electricity at 100 EUR/t CO2e', { region: 'EU-27', year: 2025 });
+	const cost = result.groups.find((group) => group.key === 'cost')?.results[0];
+	if (!cost) throw new Error('Missing charge');
+	expect(resultContextLabel(cost)).toContain('Scope 2');
+	expect(resultContextLabel(cost)).toContain('Early estimate');
+	expect(resultCitation(cost, [])).toContain('EUR/t CO2e');
+	const line = resultSetToCsv(result)
+		.split('\r\n')
+		.find((row) => row.startsWith('Cost,EUR,'));
+	expect(line).toContain('Scope 2');
+	expect(line).toContain('EUR/t CO2e');
+});

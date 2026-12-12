@@ -6,6 +6,7 @@
  */
 
 import type { ConversionResult, Source } from '#lib/conversion/types.js';
+import { SCOPE_LABEL } from '#lib/emissions/scopes.js';
 import { formatRange } from '#lib/formatting/numbers.js';
 
 export function rowHasDetail(result: ConversionResult): boolean {
@@ -30,6 +31,12 @@ export function resultContextLabel(result: ConversionResult, includeBasis = true
 	if (includeBasis && result.basis) labels.push(result.basis.toUpperCase());
 	const placeAndTime = [result.region, result.year].filter((part) => part !== undefined).join(' ');
 	if (placeAndTime) labels.push(placeAndTime);
+	if (result.scope && !result.biogenic) labels.push(SCOPE_LABEL[result.scope]);
+	if (
+		result.warnings.some((w) => w.kind === 'factor_uncertainty' && /early estimate/i.test(w.text))
+	) {
+		labels.push('Early estimate');
+	}
 	return labels.join(' · ');
 }
 
@@ -41,7 +48,11 @@ export function resultCopyValue(result: ConversionResult): string {
 /** Include the factor scope and any published limitations with a shared value. */
 export function factorNote(result: ConversionResult): string {
 	return [
-		result.category === 'emissions' ? result.explanation : undefined,
+		result.category === 'emissions' ||
+		(result.category === 'cost' &&
+			(result.scope || result.warnings.some((w) => w.kind === 'hydrogen_combustion_only')))
+			? result.explanation
+			: undefined,
 		...result.warnings
 			.filter((warning) => warning.kind === 'factor_uncertainty')
 			.map((warning) => warning.text)

@@ -140,3 +140,43 @@ it('identifies a missing heating basis for fuel emissions', () => {
 	});
 	expect(rows(query, { basis: 'lhv' }).find((row) => row.is_target)?.raw).toBeTruthy();
 });
+
+it('retains long operands while pricing and converting power over time', () => {
+	const amount = '1.000000000000000000000000000000000000000001';
+	for (const text of [`${amount} kW for 1 h to kWh`, `${amount} kWh over 1 h to kW`]) {
+		expect(rows(text).find((r) => r.is_target)?.raw).toBe(amount);
+	}
+	const cost = rows('7 s at 17.999999999999999999999999999999999999999999999 EUR/h').find(
+		(r) => r.category === 'cost'
+	);
+	expect(cost?.value).toBe('~0.03');
+});
+
+it('applies a per-mass tariff before dividing by the chosen heating value', () => {
+	const cost = rows('0.15 MJ lignite at 1.19 EUR/kg').find((r) => r.category === 'cost');
+	expect(cost).toMatchObject({ value: '~0.02', raw: '0.015', basis: 'lhv' });
+});
+
+it('identifies missing context for a price per emission mass', () => {
+	const charge = (text: string, opts?: EngineOptions) =>
+		rows(text, opts).find((r) => r.category === 'cost');
+	expect(charge('1 kWh crude oil at 100 EUR/t CO2', { basis: 'hhv' })).toMatchObject({
+		missing: ['heating_value'],
+		basis: 'hhv',
+		raw: null
+	});
+	expect(charge('1 kWh electricity at 100 EUR/t CO2e')).toMatchObject({
+		missing: ['region', 'year'],
+		raw: null
+	});
+});
+
+it.each([
+	['6 GJ crude oil at 125 EUR/t CO2', '54.975', '~54.98'],
+	['15 GJ lignite at 5 EUR/t CO2', '7.575', '~7.58'],
+	['3 GJ anthracite at 150 EUR/t CO2', '44.235', '~44.24']
+])('uses fixed energy directly for a matching emission factor in %s', (text, raw, value) => {
+	const cost = rows(text).find((r) => r.category === 'cost');
+	expect(cost).toMatchObject({ raw, value, basis: 'lhv' });
+	expect(cost?.range).toBeUndefined();
+});

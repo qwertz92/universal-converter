@@ -45,6 +45,7 @@ import { FuelRegistry } from '#lib/fuels/registry.js';
 import {
 	canConvertWithinDimension,
 	convertWithinDimension,
+	scaleAmount,
 	toBaseValue
 } from '#lib/units/exact-conversions.js';
 import { parseQuery } from './parser';
@@ -226,7 +227,7 @@ export function createConverter(data: DataBundle): Converter {
 			// Efficiency before price, so a cost can be asked of either the energy
 			// bought or the heat delivered without the two being confused.
 			if (query.efficiency) addDelivered(builder, query.efficiency, unit, opts);
-			if (query.price) addCost(builder, query.price, query.value, unit, opts);
+			if (query.price) addCost(builder, query.price, query.value, unit, opts, fuel);
 		} catch (e) {
 			return unsupportedSet(
 				query,
@@ -370,7 +371,8 @@ export function createConverter(data: DataBundle): Converter {
 		price: Price,
 		value: string,
 		from: Unit,
-		options: EngineOptions
+		options: EngineOptions,
+		fuel?: Fuel
 	): void {
 		const perUnit = units.get(price.per_unit_id);
 		if (!perUnit) return;
@@ -389,6 +391,18 @@ export function createConverter(data: DataBundle): Converter {
 			builder.resultFor(price.per_unit_id) ?? bridgeFromExistingRow(builder, perUnit, options);
 
 		if (!row || row.raw === null) {
+			const emissionGap =
+				(from.dimension === 'energy' || (from.dimension === 'power' && options.time)) &&
+				missingEmissionContext(fuel, perUnit, options);
+			if (emissionGap) {
+				builder.add({
+					...emissionGap,
+					category: 'cost',
+					unit_id: CURRENCY_UNIT_ID,
+					unit_label: price.currency
+				});
+				return;
+			}
 			builder.add({
 				value: null,
 				raw: null,
@@ -410,7 +424,13 @@ export function createConverter(data: DataBundle): Converter {
 
 		// Multiply the rate into the numerator before dividing. E.g. a result
 		// of 7/3600 h is recurring, but 7 × 18/3600 EUR is exactly 3.5 cents.
-		const pricedBase = new Decimal(value).times(from.to_base_factor).times(price.amount);
+		const pricedBase = scaleAmount(value, price.amount, options.time?.value ?? '0')
+			.times(from.to_base_factor)
+			.times(price.amount);
+		const massHeatingValue =
+			fuel && perUnit.dimension === 'mass'
+				? pickHeatingValue(fuel, options.basis ?? 'lhv', 'per_mass')
+				: undefined;
 		const timeUnit = options.time && units.get(options.time.unit_id);
 		let total: Decimal;
 		if (canConvertWithinDimension(from, perUnit)) {
@@ -430,10 +450,14 @@ export function createConverter(data: DataBundle): Converter {
 			from.dimension === 'energy' &&
 			perUnit.dimension === 'power'
 		) {
-			const seconds = new Decimal(toBaseValue(options.time.value, timeUnit));
+			const seconds = scaleAmount(toBaseValue(options.time.value, timeUnit));
 			total = pricedBase.div(seconds.times(perUnit.to_base_factor));
+		} else if (massHeatingValue && from.dimension === 'energy') {
+			// The fuel pipeline divided the energy by the selected J/kg value.
+			// Apply the rate before that division, including for a per-tonne tariff.
+			total = pricedBase.div(new Decimal(massHeatingValue.jPerBase).times(perUnit.to_base_factor));
 		} else {
-			total = new Decimal(row.raw).times(price.amount);
+			total = scaleAmount(row.raw, price.amount).times(price.amount);
 		}
 		// The BADGE is what a reader scans, and it must not claim a provenance
 		// this number does not have. EXACTNESS_ORDER deliberately ranks a user
@@ -454,6 +478,7 @@ export function createConverter(data: DataBundle): Converter {
 			unit_label: price.currency,
 			category: 'cost',
 			basis: row.basis,
+			scope: row.scope,
 			region: row.region,
 			year: row.year,
 			biogenic: row.biogenic,
@@ -469,7 +494,7 @@ export function createConverter(data: DataBundle): Converter {
 			],
 			warnings: row.warnings,
 			source_refs: row.source_refs,
-			explanation: `${formatMoney(total)} ${price.currency} at your rate of ${price.amount} ${label}. The rate is yours, not a published figure, so this cost is only as good as it is; the quantity it multiplies is ${underlying.replace(/_/g, ' ')}.`
+			explanation: `${formatMoney(total)} ${price.currency} at your rate of ${price.amount} ${label}. The rate is yours, not a published figure, so this cost is only as good as it is; the quantity it multiplies is ${underlying.replace(/_/g, ' ')}.${row.category === 'emissions' && row.explanation ? ' ' + row.explanation : ''}`
 		});
 	}
 
@@ -494,6 +519,55 @@ export function createConverter(data: DataBundle): Converter {
 	/** Two decimals, the way money is read. */
 	function formatMoney(d: Decimal): string {
 		return d.toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2);
+	}
+
+	/** A grid factor needs a region and year. Combustion may need an energy basis. */
+	function missingEmissionContext(
+		fuel: Fuel | undefined,
+		target: Unit,
+		options: EngineOptions
+	): ConversionResult | undefined {
+		if (!fuel || !isEmissionMass(target.dimension)) return;
+		if (isElectricity(fuel)) {
+			let explanation = `Grid electricity has no single ${unitLabel(target)} figure — it depends on the country/region and the year. Pick one and this becomes answerable.`;
+			const region = options.region?.trim();
+			if (region && options.year !== undefined) {
+				explanation = `No cited ${unitLabel(target)} factor for grid electricity in ${region} ${options.year}. Choose a region and year that publish this metric.`;
+			}
+			return {
+				value: null,
+				raw: null,
+				unit_id: target.id,
+				unit_label: unitLabel(target),
+				category: 'emissions',
+				exactness: 'context_required',
+				explanation,
+				missing: ['region', 'year'],
+				assumptions: [],
+				warnings: [],
+				source_refs: []
+			};
+		}
+		const basis = options.basis ?? 'lhv';
+		const hasMetric = fuel.emission_factor_ids?.some((id) => {
+			const factor = factorsById.get(id);
+			return (
+				factor && (factor.pollutant === 'CO2e') === (target.dimension === 'emission_mass_co2e')
+			);
+		});
+		if (
+			!hasMetric ||
+			pickHeatingValue(fuel, basis, 'per_mass') ||
+			pickHeatingValue(fuel, basis, 'per_volume')
+		)
+			return;
+		return {
+			...notAvailable('emissions', 'heating_value', fuel),
+			basis,
+			unit_id: target.id,
+			unit_label: unitLabel(target),
+			explanation: `The catalog needs a ${basisLabel(basis)} heating value for ${fuel.names[0]} to calculate emissions from this energy.`
+		};
 	}
 
 	/**
@@ -590,33 +664,11 @@ export function createConverter(data: DataBundle): Converter {
 			});
 			return;
 		}
-		if (
-			fuel &&
-			!isElectricity(fuel) &&
-			inputDimension === 'energy' &&
-			isEmissionMass(target.dimension)
-		) {
-			const basis = options.basis ?? 'lhv';
-			const hasMetric = fuel.emission_factor_ids?.some((id) => {
-				const factor = factorsById.get(id);
-				return (
-					factor && (factor.pollutant === 'CO2e') === (target.dimension === 'emission_mass_co2e')
-				);
-			});
-			if (
-				hasMetric &&
-				!pickHeatingValue(fuel, basis, 'per_mass') &&
-				!pickHeatingValue(fuel, basis, 'per_volume')
-			) {
-				builder.add({
-					...notAvailable('emissions', 'heating_value', fuel),
-					basis,
-					unit_id: target.id,
-					unit_label: unitLabel(target),
-					explanation: `Not available: ${fuel.names[0]} needs a ${basisLabel(basis)} heating value to calculate emissions from this energy.`
-				});
-				return;
-			}
+		const emissionGap =
+			inputDimension === 'energy' && missingEmissionContext(fuel, target, options);
+		if (emissionGap) {
+			builder.add(emissionGap);
+			return;
 		}
 		if (fuel && !isElectricity(fuel) && materialInput && materialTarget) {
 			const materialKind =
@@ -636,36 +688,6 @@ export function createConverter(data: DataBundle): Converter {
 				exactness: 'context_required',
 				explanation: `Not available: ${fuel.names[0]} needs a ${needsDensity ? 'density' : `${basisLabel(basis)} heating value`} to reach ${unitLabel(target)}.`,
 				missing: [missing],
-				assumptions: [],
-				warnings: [],
-				source_refs: []
-			});
-			return;
-		}
-
-		// Electricity → a GHG mass IS answerable, just not without a region and a
-		// year. Saying "there is no conversion path" would contradict the
-		// context_required row sitting right beside it (§A.2).
-		if (
-			fuel &&
-			isElectricity(fuel) &&
-			isEmissionMass(target.dimension) &&
-			inputDimension === 'energy'
-		) {
-			let explanation = `Grid electricity has no single ${unitLabel(target)} figure — it depends on the country/region and the year. Pick one and this becomes answerable.`;
-			const region = options.region?.trim();
-			if (region && options.year !== undefined) {
-				explanation = `No cited ${unitLabel(target)} factor for grid electricity in ${region} ${options.year}. Choose a region and year that publish this metric.`;
-			}
-			builder.add({
-				value: null,
-				raw: null,
-				unit_id: target.id,
-				unit_label: unitLabel(target),
-				category: 'emissions',
-				exactness: 'context_required',
-				explanation,
-				missing: ['region', 'year'],
 				assumptions: [],
 				warnings: [],
 				source_refs: []
@@ -866,7 +888,7 @@ export function createConverter(data: DataBundle): Converter {
 					'Supply a duration to calculate average power. Average power equals energy divided by elapsed time.'
 			};
 		}
-		const seconds = new Decimal(toBaseValue(time.value, timeUnit));
+		const seconds = scaleAmount(toBaseValue(time.value, timeUnit));
 		if (!seconds.isFinite() || !seconds.gt(0)) {
 			return {
 				...row,
@@ -875,7 +897,7 @@ export function createConverter(data: DataBundle): Converter {
 					'Average power needs a duration greater than zero. Edit the duration in the query.'
 			};
 		}
-		const raw = new Decimal(toBaseValue(value, energy))
+		const raw = scaleAmount(toBaseValue(value, energy), seconds.toFixed())
 			.div(seconds.times(output.to_base_factor))
 			.toFixed();
 		const exactness = combineExactness(energy.exactness, timeUnit.exactness, output.exactness);
@@ -908,8 +930,8 @@ export function createConverter(data: DataBundle): Converter {
 		if (!timeUnit || timeUnit.dimension !== 'time') return undefined;
 		const outUnit = energyUnit ?? units.get('kilowatt_hour')!;
 		if (outUnit.dimension !== 'energy') return undefined;
-		const watts = new Decimal(toBaseValue(value, powerUnit));
-		const seconds = new Decimal(toBaseValue(time.value, timeUnit));
+		const watts = scaleAmount(toBaseValue(value, powerUnit), time.value);
+		const seconds = scaleAmount(toBaseValue(time.value, timeUnit));
 		const joules = watts.times(seconds).toFixed();
 		const energy = convertWithinDimension(joules, units.get('joule')!, outUnit);
 		// Arithmetic is exact but bounded by the least-exact input (§A.3, §C.7).
@@ -1213,7 +1235,7 @@ export function createConverter(data: DataBundle): Converter {
 				builder,
 				fuel,
 				options,
-				{ massKg, volumeM3 },
+				{ massKg, volumeM3, energyJ, energyBasis: basis, inputEnergy },
 				hvMass ? 'per_mass' : 'per_volume'
 			);
 		} else {
@@ -1575,6 +1597,8 @@ export function createConverter(data: DataBundle): Converter {
 			volumeM3?: string;
 			massKg?: string;
 			energyJ?: string;
+			energyBasis?: HeatingBasis;
+			inputEnergy?: ConversionResult;
 			energySourceRefs?: string[];
 		},
 		prefer: 'per_mass' | 'per_volume' = 'per_volume'
@@ -1658,7 +1682,13 @@ export function createConverter(data: DataBundle): Converter {
 	function addFactorEmissions(
 		builder: ResultSetBuilder,
 		fuel: Fuel,
-		amount: { volumeM3?: string; massKg?: string },
+		amount: {
+			volumeM3?: string;
+			massKg?: string;
+			energyJ?: string;
+			energyBasis?: HeatingBasis;
+			inputEnergy?: ConversionResult;
+		},
 		prefer: 'per_mass' | 'per_volume' = 'per_volume'
 	): boolean {
 		let produced = false;
@@ -1685,6 +1715,12 @@ export function createConverter(data: DataBundle): Converter {
 			} else if (kind === 'mass') {
 				amountBase = amount.massKg;
 				amountRow = builder.resultFor('kilogram');
+			} else if (amount.energyJ !== undefined && amount.energyBasis === (factor.basis ?? 'lhv')) {
+				// A fixed energy input on the factor's own basis needs no round trip
+				// through a heating value. Its uncertainty cancels, too.
+				amountBase = amount.energyJ;
+				amountRow = amount.inputEnergy;
+				factorBasis = amount.energyBasis;
 			} else {
 				const energy = energyForFactor(fuel, factor, amount, prefer);
 				if (energy) {
@@ -1751,6 +1787,7 @@ export function createConverter(data: DataBundle): Converter {
 				range,
 				basis: amountRow?.basis ?? factorBasis,
 				biogenic: biogenic || undefined,
+				scope: factor.scope,
 				region: factor.region,
 				year: factor.year,
 				explanation:
@@ -1850,6 +1887,7 @@ export function createConverter(data: DataBundle): Converter {
 					unit_label: applied.displayUnit,
 					category: 'emissions',
 					exactness: 'region_year_specific',
+					scope: factor.scope,
 					region: factor.region,
 					year: factor.year,
 					explanation: emissionExplanation(factor),

@@ -356,6 +356,7 @@ export interface ConversionResult {
 	 */
 	basis?: HeatingBasis;
 	/** Source coverage for an emissions factor, including its reporting year. */
+	scope?: EmissionFactor['scope'];
 	region?: string;
 	year?: number;
 	/** Biogenic CO2 is reported separately, outside the main inventory scopes. */

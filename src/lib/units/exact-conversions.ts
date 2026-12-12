@@ -18,9 +18,10 @@ Decimal.set({ precision: 40 });
 // Keep this local so the normal precision of the contextual pipelines is stable.
 const ExtendedDecimal = Decimal.clone({ precision: 256 });
 
-function scaleAmount(value: string): Decimal {
+export function scaleAmount(value: string, ...operands: string[]): Decimal {
 	const amount = new Decimal(value);
-	return amount.sd() > 24 ? new ExtendedDecimal(value) : amount;
+	const digits = operands.reduce((n, next) => n + new Decimal(next).sd(), amount.sd());
+	return digits > 24 ? new ExtendedDecimal(value) : amount;
 }
 
 type EmissionIntensityGroup = `${'co2' | 'co2e'}_per_${'energy' | 'mass' | 'volume'}`;
