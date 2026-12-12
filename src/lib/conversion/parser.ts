@@ -666,7 +666,9 @@ function peelEfficiency(
 	const cop = text.match(COP_BEFORE_RE) ?? text.match(COP_AFTER_RE);
 	const hit = pct ?? cop;
 	if (!hit) {
-		if (/(?:^|\s)(?:at|@|with)\s+(?:an?\s+)?s?cop$/i.test(text)) {
+		if (
+			/(?:^|\s)(?:at|@|with)\s+(?:an?\s+)?s?cop(?:\s+of)?(?:$|\s+(?:to|in|into)\s+)/i.test(text)
+		) {
 			return {
 				error: {
 					kind: 'missing_value',
@@ -758,7 +760,7 @@ function peelPrice(
 
 		// "0.32 EUR/kWh" / "0,32 €/kWh" / "1.75€ / L" — the slash is required, so
 		// "at 3 kWh" is not mistaken for a price.
-		const m = tail.match(/^([+-]?[\d.,\s]+?)?\s*([^\s\d/]+)\s*\/\s*(.+)$/);
+		const m = tail.match(/^([+-]?[\d.,\s]+?)?\s*([^\s\d/]+)\s*\/\s*(.*)$/);
 		if (!m) continue;
 		const [, rawAmount, currency, perUnit] = m;
 
@@ -792,6 +794,15 @@ function peelPrice(
 			};
 		}
 
+		if (!perUnit.trim()) {
+			return {
+				error: {
+					kind: 'no_unit',
+					message: 'Give the unit the price is per, e.g. "0.32 EUR/kWh".',
+					token: tail
+				}
+			};
+		}
 		const match = units.resolve(perUnit.trim());
 		if (match.kind === 'ambiguous') {
 			return {
@@ -924,7 +935,19 @@ function parseDuration(
 	}
 
 	const match = units.resolve(text);
-	if (match.kind !== 'match') return undefined;
+	if (match.kind !== 'match') {
+		// A longer tail may still contain a target that will be peeled next.
+		if (rawValue && /^\d/.test(rawValue) && !/\s/.test(text)) {
+			return {
+				error: {
+					kind: 'unknown_unit',
+					message: `Unknown time unit "${text}". Try "3 h".`,
+					token: text
+				}
+			};
+		}
+		return undefined;
+	}
 	if (match.unit.dimension !== 'time') {
 		if (rawValue === undefined) return undefined;
 		return {

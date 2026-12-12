@@ -117,6 +117,11 @@ describe('explicit durations', () => {
 
 describe('numeric context', () => {
 	it.each([
+		['5 kW for 3 furlongs', 'unknown_unit', 'Unknown time unit'],
+		['1 kWh with a COP of', 'missing_value', 'Give a COP value'],
+		['1 kWh at COP to MJ', 'missing_value', 'Give a COP value'],
+		['1 kWh at 3 EUR/', 'no_unit', 'Give the unit'],
+		['1 kWh at 3 COP/', 'no_unit', 'Give the unit'],
 		['5 kW for 3', 'no_unit', 'Give a time unit'],
 		['5 kW for 3 kWh', 'unsupported_value', 'is not a time unit'],
 		['1 kWh at COP', 'missing_value', 'Give a COP value'],
