@@ -95,3 +95,16 @@ it('carries the source interval through positive multipliers', () => {
 	});
 	expect(results.find((r) => r.category === 'cost')?.range).toEqual({ low: '1.52', high: '6' });
 });
+
+it.each([
+	['7 s at 18 EUR/h', '0.035', '~0.04'],
+	['7 kW for 1 s at 18 EUR/kWh', '0.035', '~0.04'],
+	['-7 kW for 1 s at 18 EUR/kWh', '-0.035', '~-0.04'],
+	['48 s at 0.375 EUR/h', '0.005', '~0.01'],
+	['7 kWh over 3 h at 0.015 EUR/kW', '0.035', '~0.04'],
+	['7 s at 17.99999999 EUR/h', undefined, '~0.03']
+])('applies the tariff before dividing, including cent boundaries for %s', (q, raw, value) => {
+	const cost = rows(q).find((r) => r.category === 'cost');
+	expect(cost?.value).toBe(value);
+	if (raw) expect(cost?.raw).toBe(raw);
+});

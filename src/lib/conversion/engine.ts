@@ -162,9 +162,8 @@ export function createConverter(data: DataBundle): Converter {
 			fuel_label: fuel?.names[0],
 			original_input: query.original_input
 		};
-		const usesTime =
-			(unit.dimension === 'power' && target?.dimension !== 'power') ||
-			(unit.dimension === 'energy' && (!target || target.dimension === 'power'));
+		// A secondary energy or average-power row can also use this duration.
+		const usesTime = unit.dimension === 'power' || unit.dimension === 'energy';
 		if (usesTime && opts.time) {
 			const timeUnit = units.get(opts.time.unit_id);
 			if (timeUnit?.dimension === 'time') {
@@ -227,7 +226,7 @@ export function createConverter(data: DataBundle): Converter {
 			// Efficiency before price, so a cost can be asked of either the energy
 			// bought or the heat delivered without the two being confused.
 			if (query.efficiency) addDelivered(builder, query.efficiency, unit, opts);
-			if (query.price) addCost(builder, query.price, unit, opts);
+			if (query.price) addCost(builder, query.price, query.value, unit, opts);
 		} catch (e) {
 			return unsupportedSet(
 				query,
@@ -369,6 +368,7 @@ export function createConverter(data: DataBundle): Converter {
 	function addCost(
 		builder: ResultSetBuilder,
 		price: Price,
+		value: string,
 		from: Unit,
 		options: EngineOptions
 	): void {
@@ -408,7 +408,33 @@ export function createConverter(data: DataBundle): Converter {
 			return;
 		}
 
-		const total = new Decimal(row.raw).times(price.amount);
+		// Multiply the rate into the numerator before dividing. E.g. a result
+		// of 7/3600 h is recurring, but 7 × 18/3600 EUR is exactly 3.5 cents.
+		const pricedBase = new Decimal(value).times(from.to_base_factor).times(price.amount);
+		const timeUnit = options.time && units.get(options.time.unit_id);
+		let total: Decimal;
+		if (canConvertWithinDimension(from, perUnit)) {
+			total = pricedBase.div(perUnit.to_base_factor);
+		} else if (
+			options.time &&
+			timeUnit?.dimension === 'time' &&
+			from.dimension === 'power' &&
+			perUnit.dimension === 'energy'
+		) {
+			total = pricedBase
+				.times(toBaseValue(options.time.value, timeUnit))
+				.div(perUnit.to_base_factor);
+		} else if (
+			options.time &&
+			timeUnit?.dimension === 'time' &&
+			from.dimension === 'energy' &&
+			perUnit.dimension === 'power'
+		) {
+			const seconds = new Decimal(toBaseValue(options.time.value, timeUnit));
+			total = pricedBase.div(seconds.times(perUnit.to_base_factor));
+		} else {
+			total = new Decimal(row.raw).times(price.amount);
+		}
 		// The BADGE is what a reader scans, and it must not claim a provenance
 		// this number does not have. EXACTNESS_ORDER deliberately ranks a user
 		// assumption ABOVE source_based (the reader's own figure is exact FOR

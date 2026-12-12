@@ -44,11 +44,13 @@ it('retains conventions and uses an explicit duration ahead of options', () => {
 	expect(result?.source_refs.length).toBeGreaterThan(0);
 });
 
-it.each(['6 kWh to kW for 3 h', '2 kW to kWh for 3 h'])(
-	'echoes the duration alongside a time-dependent answer for %s',
-	(text) => {
-		const out = getConverter().convertText(text);
-		if ('error' in out) throw new Error(out.error.message);
-		expect(out.input.duration).toBe('3 h');
-	}
-);
+it.each([
+	'6 kWh to kW for 3 h',
+	'2 kW to kWh for 3 h',
+	'6 kWh to MJ over 3 h',
+	'5 kW to W for 3 h'
+])('echoes the duration alongside a time-dependent answer for %s', (text) => {
+	const out = getConverter().convertText(text);
+	if ('error' in out) throw new Error(out.error.message);
+	expect(out.input.duration).toBe('3 h');
+});
