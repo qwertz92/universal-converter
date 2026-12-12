@@ -48,7 +48,7 @@
 		onchange: () => void;
 		/** The query the form currently stands for, if complete. */
 		composed: string | undefined;
-		/** A typed query no form could hold; switching back restores it. */
+		/** The active typed query while the form cannot represent it. */
 		held?: string;
 		/** Switch to the text mode with the composed query (or the held one). */
 		onedittext: () => void;
@@ -303,20 +303,9 @@
 			</button>
 		{/each}
 	</div>
-	<!-- One line either way: the task's blurb, or — after switching here from a
-	     typed query no form can hold — the way back to it. -->
 	{#if held}
-		<p class="flex min-w-0 items-center gap-1 text-xs" style="color:var(--text-faint)">
-			<span class="shrink-0">Your typed query has parts no form can hold.</span>
-			<button
-				type="button"
-				class="min-w-0 truncate font-medium hover:underline"
-				style="color:var(--accent)"
-				title={held}
-				onclick={onedittext}
-			>
-				← Back to “{held}”
-			</button>
+		<p class="text-xs" style="color:var(--text-muted)">
+			Showing your typed query until you edit the form.
 		</p>
 	{:else}
 		<p class="line-clamp-1 text-xs" style="color:var(--text-faint)">{blurb}</p>
@@ -394,14 +383,14 @@
 	     line at every width — a long query is truncated, not wrapped, so the
 	     line cannot grow and push the results down. -->
 	<div class="flex min-h-9 flex-nowrap items-center gap-2 text-xs" style="color:var(--text-faint)">
-		{#if composed}
-			<span class="shrink-0">Typed, that is</span>
+		{#if held ?? composed}
+			<span class="shrink-0">{held ? 'Active query' : 'Typed, that is'}</span>
 			<code
 				class="min-w-0 truncate rounded px-1.5 py-0.5"
 				style="background:var(--surface-2);color:var(--text)"
-				title={composed}
+				title={held ?? composed}
 			>
-				{composed}
+				{held ?? composed}
 			</code>
 			<button
 				type="button"

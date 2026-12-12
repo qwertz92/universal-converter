@@ -116,6 +116,7 @@
 	let resultSet = $state<ConversionResultSet | null>(null);
 	let currentHistory = $state<HistoryEntry>();
 	let parseError = $state<ParseError | null>(null);
+	let textEdited = false;
 
 	let fuelPickQuery = $state('');
 
@@ -179,6 +180,7 @@
 		// Any conversion supersedes a keystroke still waiting in the debounce —
 		// otherwise the queued older text would overwrite this result.
 		debouncedRun.cancel();
+		textEdited = false;
 		appliedOptions = { basis, grid };
 		currentHistory = undefined;
 		const trimmed = text.trim();
@@ -228,6 +230,7 @@
 		if (mode !== 'guided') return;
 		if (!composed) return; // keep the last answer (dimmed) while a field is incomplete
 		formEdited = false;
+		pin = {};
 		queryText = composed;
 		const entry = runConversion(queryText);
 		pushUrl();
@@ -239,10 +242,7 @@
 	const applyGuided = debounce(applyForm, 150);
 	const rememberSoon = debounce((entry: HistoryEntry) => remember(entry), 1500);
 
-	// A typed query no form can hold ("100 kWh at 85% efficiency", a half-typed
-	// one) is kept here when switching to the guided mode, which then opens on
-	// its worked example. Until the form is edited, switching back restores the
-	// typed query — the switch alone never loses what was written.
+	// Keep the typed conversion active while showing a form that cannot express it.
 	let heldText = $state<string | undefined>();
 
 	/** A form edit by the reader: what was held is no longer what they want. */
@@ -270,14 +270,8 @@
 		if (next === mode) return;
 		applyGuided.cancel();
 		if (next === 'text') {
-			if (heldText !== undefined) {
-				queryText = heldText;
-				heldText = undefined;
-				runConversion(queryText);
-				pushUrl();
-			} else if (formEdited) {
-				applyForm();
-			}
+			if (formEdited) applyForm();
+			heldText = undefined;
 			formEdited = false;
 			mode = 'text';
 			if (focusField) void tick().then(() => document.getElementById('uc-query')?.focus());
@@ -287,10 +281,17 @@
 		const state = guidedState(text);
 		heldText = state || !text ? undefined : text;
 		form = state ?? defaultState(DEFAULT_TASK);
-		// Any units supplied by a pin are now explicit in the query. Do not carry
-		// a text-mode pin into guided calculations where it cannot be seen.
-		pin = {};
 		mode = 'guided';
+		if (heldText !== undefined) {
+			// Flush a newer typed edit without replacing it with the example below.
+			if (textEdited) {
+				runConversion(queryText);
+				pushUrl();
+			}
+			return;
+		}
+		// In a guided calculation, any units supplied by a text pin are explicit.
+		pin = {};
 		queryText = state ? text : example;
 		runConversion(queryText);
 		pushUrl();
@@ -300,8 +301,13 @@
 	function openQuery(query: string): void {
 		formEdited = false;
 		const state = guidedState(query);
-		if (mode === 'guided' && state) form = state;
-		else if (mode === 'guided') mode = 'text';
+		if (mode !== 'guided') return;
+		if (state) {
+			form = state;
+			pin = {};
+		} else {
+			mode = 'text';
+		}
 	}
 
 	/** The engine's own parser, for the input field's live interpretation. */
@@ -315,13 +321,21 @@
 	 * component state — keeps it visible, editable and shareable.
 	 */
 	function appendClause(clause: string): void {
+		const text = mode === 'guided' && formEdited ? composed : effectiveQuery(queryText).text;
+		if (!text) return;
+		if (mode === 'guided' && formEdited) pin = {};
 		applyGuided.cancel();
 		rememberSoon.cancel();
 		heldText = undefined;
 		// Materialize the pinned unit before appending: "5 for 24 h" is not a
 		// bare number, so a pin would no longer supply the source unit.
-		const text = resultSet?.input.original_input ?? effectiveQuery(queryText).text;
-		queryText = `${text} ${clause}`;
+		const pending = engine().convertText(text, { basis, ...gridParts(grid) });
+		const needsTime =
+			!('error' in pending) &&
+			pending.groups.some((group) =>
+				group.results.some((result) => result.missing?.includes('time'))
+			);
+		queryText = needsTime ? `${text} ${clause}` : text;
 		openQuery(queryText);
 		remember(runConversion(queryText));
 		pushUrl();
@@ -458,6 +472,7 @@
 	}
 
 	function onInput(): void {
+		textEdited = true;
 		debouncedRun(queryText);
 	}
 
@@ -561,15 +576,22 @@
 		const rows = resultSet.groups.flatMap((g) => g.results);
 		const answered = rows.filter((r) => r.value !== null).length;
 		const answer = rows.find((r) => r.is_target && r.value !== null);
-		const { value, unit_label, fuel_label, duration } = resultSet.input;
-		const subject = [value, unit_label, fuel_label, duration && `over ${duration}`]
+		const { value, unit_id, unit_label, fuel_label, duration } = resultSet.input;
+		const sameDimension =
+			units.find((unit) => unit.id === unit_id)?.dimension === resultSet.target?.dimension;
+		const subject = [
+			value,
+			unit_label,
+			fuel_label,
+			duration && !sameDimension && `over ${duration}`
+		]
 			.filter(Boolean)
 			.join(' ');
 		const head = answer
 			? `${subject} = ${answer.value} ${answer.unit_label}${resultContextLabel(answer) ? ', ' + resultContextLabel(answer) : ''}. `
 			: '';
 		const warned = resultSet.warnings.length;
-		return `${head}${answered} values in ${resultSet.groups.length} groups${warned ? `, ${warned} warnings` : ''}.`;
+		return `${head}${answered} values in ${resultSet.groups.length} groups${warned ? `, ${warned} ${warned === 1 ? 'warning' : 'warnings'}` : ''}.`;
 	});
 
 	// Does the current result set contain a "pick a fuel" context prompt?
@@ -808,7 +830,11 @@
 		{#if parseError}
 			<ParseErrorNote error={parseError} onpick={onErrorPick} />
 		{:else if resultSet}
-			<ResultSet {resultSet} contextControl={gridControl} echo={mode === 'text'} />
+			<ResultSet
+				{resultSet}
+				contextControl={gridControl}
+				echo={mode === 'text' || heldText !== undefined}
+			/>
 
 			<!-- Export toolbar: take the whole grouped, sourced result set with you. -->
 			<div class="mt-3 flex flex-wrap items-center gap-2 text-xs" style="color:var(--text-faint)">
