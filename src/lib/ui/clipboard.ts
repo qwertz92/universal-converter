@@ -3,7 +3,10 @@
  * boolean so callers can flash a "copied" confirmation.
  */
 
-export async function copyText(text: string): Promise<boolean> {
+export async function copyText(
+	text: string,
+	stillCurrent: () => boolean = () => true
+): Promise<boolean> {
 	try {
 		if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
 			await navigator.clipboard.writeText(text);
@@ -13,7 +16,8 @@ export async function copyText(text: string): Promise<boolean> {
 		/* fall through to legacy path */
 	}
 	// Legacy fallback (older browsers / http): a hidden textarea + execCommand.
-	if (typeof document === 'undefined') return false;
+	// A delayed rejection must not overwrite a newer copy with old text.
+	if (typeof document === 'undefined' || !stillCurrent()) return false;
 	const previous = document.querySelector<HTMLElement>(':focus');
 	const ta = document.createElement('textarea');
 	try {

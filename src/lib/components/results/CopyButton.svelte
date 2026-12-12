@@ -1,3 +1,8 @@
+<script module lang="ts">
+	// The OS clipboard is shared by every copy button on the page.
+	let lastAttempt = 0;
+</script>
+
 <script lang="ts">
 	/**
 	 * Copy-to-clipboard button with a transient "copied" confirmation.
@@ -35,8 +40,14 @@
 	async function doCopy(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
 		const button = event.currentTarget;
 		const requested = text;
-		const ok = await copyText(requested);
-		if (!button.isConnected || requested !== text) return;
+		const attempt = ++lastAttempt;
+		const stillCurrent = () =>
+			attempt === lastAttempt &&
+			button.isConnected &&
+			requested === text &&
+			!button.closest('[inert]');
+		const ok = await copyText(requested, stillCurrent);
+		if (!stillCurrent()) return;
 		clearTimeout(timer);
 		if (ok) {
 			copiedText = requested;

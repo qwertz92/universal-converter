@@ -26,3 +26,15 @@ it.each(['success', 'denied', 'throws'])(
 		expect(trigger.focus).toHaveBeenCalledWith({ preventScroll: true });
 	}
 );
+
+it('does not try the legacy clipboard after an edit supersedes the request', async () => {
+	const querySelector = vi.fn();
+	vi.stubGlobal('document', { querySelector, createElement: () => ({}) });
+	vi.stubGlobal('navigator', {
+		clipboard: { writeText: vi.fn().mockRejectedValue(new Error('blocked')) }
+	});
+	const stillCurrent = vi.fn(() => false);
+	expect(await copyText('previous value', stillCurrent)).toBe(false);
+	expect(stillCurrent).toHaveBeenCalled();
+	expect(querySelector).not.toHaveBeenCalled();
+});
