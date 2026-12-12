@@ -117,6 +117,9 @@ describe('explicit durations', () => {
 
 describe('numeric context', () => {
 	it.each([
+		['1 kWh at COP -> MJ', 'missing_value', 'Give a COP value'],
+		['5 kW for +3 furlongs', 'unknown_unit', 'Unknown time unit'],
+		['5 kW for .5 furlongs', 'unknown_unit', 'Unknown time unit'],
 		['5 kW for 3 furlongs', 'unknown_unit', 'Unknown time unit'],
 		['1 kWh with a COP of', 'missing_value', 'Give a COP value'],
 		['1 kWh at COP to MJ', 'missing_value', 'Give a COP value'],
@@ -256,4 +259,12 @@ describe('price labels', () => {
 		);
 		expect(rows).not.toContainEqual(expect.objectContaining({ category: 'cost' }));
 	});
+});
+
+it.each([
+	['5 kW at 0.32 EUR/kWh for 24 h', '5 kW for 24 h at 0.32 EUR/kWh'],
+	['5 kW electricity at 100 EUR/t CO2e for 24 h', '5 kW electricity for 24 h at 100 EUR/t CO2e'],
+	['6 kWh to kW @ 0.3 EUR/kW for 3 h', '6 kWh to kW for 3 h @ 0.3 EUR/kW']
+])('accepts a duration selected after a price in %s', (prompt, canonical) => {
+	expect(result(prompt).groups).toEqual(result(canonical).groups);
 });

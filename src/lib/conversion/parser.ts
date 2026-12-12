@@ -355,6 +355,17 @@ export function parseQuery(text: string, units: UnitRegistry, fuels: FuelRegistr
 
 	// A price clause is peeled next: it ends in a unit ("…/kWh") that the target
 	// and fuel matchers would otherwise try to claim.
+	// A duration chosen from the result prompt comes after an existing tariff.
+	// Separate it before resolving the unit after the slash.
+	if (words.some((word) => PRICE_WORDS.has(word.toLowerCase()))) {
+		const trailing = peelDuration(words, units);
+		if (trailing && 'time' in trailing) {
+			words = trailing.rest;
+			time = trailing.time;
+			durationOperator = trailing.operator;
+			if (trailing.note) notes.push(`duration: ${trailing.note}`);
+		}
+	}
 	const priceClause = peelPrice(words, units);
 	if (priceClause && 'error' in priceClause) return err(priceClause.error);
 	const price = priceClause?.price;
@@ -667,7 +678,9 @@ function peelEfficiency(
 	const hit = pct ?? cop;
 	if (!hit) {
 		if (
-			/(?:^|\s)(?:at|@|with)\s+(?:an?\s+)?s?cop(?:\s+of)?(?:$|\s+(?:to|in|into)\s+)/i.test(text)
+			/(?:^|\s)(?:at|@|with)\s+(?:an?\s+)?s?cop(?:\s+of)?(?:$|\s+(?:to|in|into|as|->|→|⇒|=|=>)\s+)/i.test(
+				text
+			)
 		) {
 			return {
 				error: {
@@ -937,7 +950,7 @@ function parseDuration(
 	const match = units.resolve(text);
 	if (match.kind !== 'match') {
 		// A longer tail may still contain a target that will be peeled next.
-		if (rawValue && /^\d/.test(rawValue) && !/\s/.test(text)) {
+		if (rawValue && !DURATION_ARTICLES.has(rawValue.toLowerCase()) && !/\s/.test(text)) {
 			return {
 				error: {
 					kind: 'unknown_unit',
