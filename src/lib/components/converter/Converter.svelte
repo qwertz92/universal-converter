@@ -349,6 +349,9 @@
 		const next = needsTime ? appendDurationClause(text, clause) : text;
 		const parsed = engine().parse(next);
 		if (!parsed.ok) return parsed.error.message;
+		if (parsed.query.dimension === 'energy' && Number(parsed.query.time?.value) === 0) {
+			return 'Average power needs a duration greater than zero.';
+		}
 		if (mode === 'guided' && formEdited) pin = {};
 		applyGuided.cancel();
 		rememberSoon.cancel();
@@ -850,7 +853,9 @@
 			     ?region=&year= into the shared URL. -->
 			<div class="mt-2"><GridPicker bind:value={grid} id="uc-grid-inline" /></div>
 		{:else if result === controlOwner.time}
-			<div class="mt-2"><DurationPrompt {units} onapply={appendClause} id="uc-duration" /></div>
+			{#key resultSet?.input.original_input}
+				<div class="mt-2"><DurationPrompt {units} onapply={appendClause} id="uc-duration" /></div>
+			{/key}
 		{/if}
 	{/snippet}
 
