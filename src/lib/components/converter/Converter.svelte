@@ -328,13 +328,9 @@
 	 * to the query text. Writing it into the query — rather than into hidden
 	 * component state — keeps it visible, editable and shareable.
 	 */
-	function appendClause(clause: string): void {
+	function appendClause(clause: string): string | undefined {
 		const text = mode === 'guided' && formEdited ? composed : effectiveQuery(queryText).text;
 		if (!text) return;
-		if (mode === 'guided' && formEdited) pin = {};
-		applyGuided.cancel();
-		rememberSoon.cancel();
-		heldText = undefined;
 		// Materialize the pinned unit before appending: "5 for 24 h" is not a
 		// bare number, so a pin would no longer supply the source unit.
 		const pending = engine().convertText(text, { basis, ...gridParts(grid) });
@@ -343,7 +339,14 @@
 			pending.groups.some((group) =>
 				group.results.some((result) => result.missing?.includes('time'))
 			);
-		queryText = needsTime ? appendDurationClause(text, clause) : text;
+		const next = needsTime ? appendDurationClause(text, clause) : text;
+		const parsed = engine().parse(next);
+		if (!parsed.ok) return parsed.error.message;
+		if (mode === 'guided' && formEdited) pin = {};
+		applyGuided.cancel();
+		rememberSoon.cancel();
+		heldText = undefined;
+		queryText = next;
 		openQuery(queryText);
 		remember(runConversion(queryText));
 		pushUrl();
