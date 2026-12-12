@@ -21,6 +21,7 @@
 		answerableTargets,
 		canChooseTarget,
 		defaultState,
+		guidedIssue,
 		priceablePerUnits,
 		unitDimensions,
 		type GuidedState,
@@ -151,6 +152,7 @@
 	});
 	const gridOptions = gridPickerOptions();
 	const blurb = $derived(GUIDED_TASKS.find((t) => t.id === form.task)?.blurb ?? '');
+	const issue = $derived(guidedIssue(form));
 
 	function pickTask(task: GuidedTask): void {
 		if (task === form.task) return;
@@ -213,6 +215,8 @@
 			type="text"
 			inputmode="decimal"
 			autocomplete="off"
+			aria-invalid={issue?.field === bindTo || undefined}
+			aria-describedby={issue?.field === bindTo ? fid('error') : undefined}
 			bind:value={form[bindTo]}
 			oninput={onchange}
 			class={fieldClass}
@@ -401,8 +405,8 @@
 				Edit as text →
 			</button>
 		{:else}
-			<span class="truncate">
-				Fill in an amount{form.task === 'cost' ? ' and your price' : ''} to see the result.
+			<span id={fid('error')} style="color:var(--warn-fg)">
+				{issue?.message ?? 'Complete the fields to see the result.'}
 			</span>
 		{/if}
 	</div>

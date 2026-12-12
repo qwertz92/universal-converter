@@ -56,6 +56,7 @@
 		composeFuelPick,
 		composeQuery,
 		defaultState,
+		guidedIssue,
 		stateFromQuery,
 		type GuidedState
 	} from '#lib/ui/guided.js';
@@ -117,7 +118,7 @@
 	let resultSet = $state<ConversionResultSet | null>(null);
 	let currentHistory = $state<HistoryEntry>();
 	let parseError = $state<ParseError | null>(null);
-	let textEdited = false;
+	let textEdited = $state(false);
 
 	let fuelPickQuery = $state('');
 
@@ -221,13 +222,16 @@
 	// ---- guided mode ----------------------------------------------------------
 	/** Re-run after a form edit. Debounced, and it reads the form only when it
 	 *  fires, so it never sees a half-applied input event. */
-	let formEdited = false;
+	let formEdited = $state(false);
+	const incomplete = $derived(mode === 'guided' && !composed);
+	const pending = $derived(mode === 'guided' ? formEdited : textEdited);
 	function applyForm(): void {
 		if (mode !== 'guided') return;
-		if (!composed) return; // keep the last answer (dimmed) while a field is incomplete
 		formEdited = false;
 		pin = {};
-		queryText = composed;
+		// An incomplete form has no shareable query. Keep the unfinished
+		// fields in the form, never in the URL or export of a previous answer.
+		queryText = composed ?? '';
 		const entry = runConversion(queryText);
 		pushUrl();
 		// Record edits, leaving task tabs' worked examples out of recent history.
@@ -243,6 +247,7 @@
 
 	/** A form edit by the reader: what was held is no longer what they want. */
 	function onFormChange(): void {
+		rememberSoon.cancel();
 		heldText = undefined;
 		formEdited = true;
 		applyGuided();
@@ -274,6 +279,13 @@
 			return;
 		}
 		const text = effectiveQuery(queryText).text;
+		if (!text && !composed) {
+			// Switching away from an unfinished form and back is not a reset.
+			mode = 'guided';
+			runConversion('');
+			pushUrl();
+			return;
+		}
 		const state = guidedState(text);
 		heldText = state || !text ? undefined : text;
 		form = state ?? defaultState(DEFAULT_TASK);
@@ -470,6 +482,7 @@
 	}
 
 	function onInput(): void {
+		rememberSoon.cancel();
 		textEdited = true;
 		debouncedRun(queryText);
 	}
@@ -569,6 +582,8 @@
 
 	/** One short sentence for the screen-reader status line. */
 	const resultSummary = $derived.by(() => {
+		if (incomplete) return guidedIssue(form)?.message ?? '';
+		if (pending) return '';
 		if (parseError) return parseError.message;
 		if (!resultSet) return '';
 		const rows = resultSet.groups.flatMap((g) => g.results);
@@ -776,7 +791,7 @@
 	</div>
 
 	<!-- Fuel context prompt (rulebook §C.8: "pick a material") -->
-	{#if needsFuel}
+	{#if needsFuel && !pending && !incomplete}
 		<div
 			class="rounded-[var(--radius-card)] border p-4"
 			style="border-color:var(--border);background:var(--surface)"
@@ -838,16 +853,17 @@
 		on the plain entry path. Reserving the space costs nothing when a result
 		is present, because a result is always taller than the box.
 	-->
-	<!-- Dimmed, not cleared, while a guided field is incomplete: emptying the
-	     area on every half-typed amount would collapse and re-grow the page. -->
+	<!-- Keep the layout stable during the debounce, but do not let a stale
+	     answer be copied, downloaded or used to change the current input. -->
 	<div
 		bind:this={resultsEl}
 		tabindex="-1"
 		role="region"
 		aria-label="Conversion results"
 		class="min-h-[7.5rem] scroll-mt-20 transition-opacity"
-		style={mode === 'guided' && !composed ? 'opacity:0.45' : undefined}
-		aria-busy={mode === 'guided' && !composed}
+		style={incomplete ? 'opacity:0.45' : undefined}
+		inert={pending || incomplete}
+		aria-busy={pending}
 	>
 		{#if parseError}
 			<ParseErrorNote error={parseError} onpick={onErrorPick} />
@@ -894,7 +910,7 @@
 				</a>
 				<!-- eslint-enable svelte/no-navigation-without-resolve -->
 			</div>
-		{:else if settled}
+		{:else if settled && !incomplete}
 			<div
 				class="rounded-[var(--radius-card)] border border-dashed p-8 text-center"
 				style="border-color:var(--border)"
@@ -921,7 +937,7 @@
 	<HistoryPanel
 		{recent}
 		{saved}
-		current={currentHistory}
+		current={pending || incomplete ? undefined : currentHistory}
 		onrun={runSaved}
 		onsave={(q) => (saved = saveQuery(store, q))}
 		onunsave={(q) => (saved = unsaveQuery(store, q))}

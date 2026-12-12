@@ -159,6 +159,23 @@ export function isAmount(text: string): boolean {
 	return /^\s*[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:[eE][-+]?\d+)?\s*$/.test(text);
 }
 
+type GuidedNumber = 'amount' | 'durationAmount' | 'price';
+
+/** Report the first incomplete number in tab order, considering only visible fields. */
+export function guidedIssue(s: GuidedState): { field: GuidedNumber; message: string } | undefined {
+	function check(field: GuidedNumber, name: string) {
+		if (isAmount(s[field])) return;
+		const message = s[field].trim()
+			? `Enter a valid ${name}, e.g. 1.5.`
+			: `Enter ${name === 'amount' ? 'an' : 'a'} ${name}.`;
+		return { field, message };
+	}
+	const amountIssue = check('amount', s.task === 'power' ? 'power value' : 'amount');
+	if (amountIssue) return amountIssue;
+	if (s.task === 'power') return check('durationAmount', 'duration');
+	if (s.task === 'cost') return check('price', 'price');
+}
+
 /** The engine's text entry point, injected so these helpers stay testable. */
 export type ConvertText = (text: string) => ConversionResultSet | { error: ParseError };
 
@@ -224,7 +241,7 @@ export function priceablePerUnits(
  */
 export function composeQuery(s: GuidedState, units: Unit[], fuels: Fuel[]): string | undefined {
 	const unit = units.find((u) => u.id === s.unitId);
-	if (!unit || !isAmount(s.amount)) return undefined;
+	if (!unit || guidedIssue(s)) return undefined;
 	const amount = s.amount.trim();
 	const head = `${amount} ${unitToken(unit)}`;
 	const target = units.find((u) => u.id === s.targetId);
@@ -242,12 +259,12 @@ export function composeQuery(s: GuidedState, units: Unit[], fuels: Fuel[]): stri
 			return `${head} electricity`;
 		case 'power': {
 			const time = units.find((u) => u.id === s.durationUnitId);
-			if (!time || !isAmount(s.durationAmount)) return undefined;
+			if (!time) return undefined;
 			return `${head} for ${s.durationAmount.trim()} ${unitToken(time)}`;
 		}
 		case 'cost': {
 			const per = units.find((u) => u.id === s.perUnitId);
-			if (!per || !isAmount(s.price) || !s.currency.trim()) return undefined;
+			if (!per || !s.currency.trim()) return undefined;
 			const base = fuel ? `${head} ${fuel.names[0]}` : head;
 			return `${base} at ${s.price.trim()} ${s.currency.trim()}/${unitToken(per)}`;
 		}
