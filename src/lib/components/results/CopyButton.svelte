@@ -27,8 +27,8 @@
 	let copiedText = $state<string>();
 	const copied = $derived(copiedText === text);
 	let manual = $state<string>();
-	let dialog: HTMLDialogElement;
-	let field: HTMLTextAreaElement;
+	let dialog = $state<HTMLDialogElement>();
+	let field = $state<HTMLTextAreaElement>();
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	onDestroy(() => clearTimeout(timer));
 
@@ -46,8 +46,8 @@
 		copiedText = undefined;
 		manual = requested;
 		await tick();
-		dialog.showModal();
-		field.select();
+		dialog?.showModal();
+		field?.select();
 	}
 </script>
 
@@ -73,7 +73,7 @@
 			type="button"
 			class="mt-3 min-h-11 rounded-lg px-4 font-medium"
 			style="background:var(--accent);color:var(--accent-contrast)"
-			onclick={() => dialog.close()}
+			onclick={() => dialog?.close()}
 		>
 			Close
 		</button>
