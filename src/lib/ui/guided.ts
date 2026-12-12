@@ -161,12 +161,19 @@ export function composeFuelPick(q: ParsedQuery, fuel: Fuel, units: Unit[]): stri
 	return parts.join(' ');
 }
 
-/** Accept only a single number, using the parser's grouping and decimal conventions. */
-export function isAmount(text: string): boolean {
+/** Mirror the parser's whitespace and punctuation rules without rewriting the input. */
+function normalizedAmount(text: string, leading = false): string | undefined {
 	const raw = text.trim();
-	if (!raw || raw.length > MAX_INPUT_LENGTH) return false;
-	const { value } = normalizeNumberWithWarning(raw);
-	return /^[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(value);
+	if (!raw || raw.length > MAX_INPUT_LENGTH) return;
+	const grouped = raw.replace(/\s+/g, ' ');
+	// Only the first number in a query may end in a dangling separator.
+	const token = leading ? grouped.replace(/(\d)[.,]$/, '$1') : grouped;
+	const { value } = normalizeNumberWithWarning(token);
+	if (/^[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(value)) return value;
+}
+
+export function isAmount(text: string): boolean {
+	return normalizedAmount(text) !== undefined;
 }
 
 type GuidedNumber = 'amount' | 'durationAmount' | 'price';
@@ -175,14 +182,14 @@ type GuidedNumber = 'amount' | 'durationAmount' | 'price';
 export function guidedIssue(s: GuidedState): { field: GuidedNumber; message: string } | undefined {
 	function check(field: GuidedNumber, name: string) {
 		const raw = s[field].trim();
-		if (isAmount(raw)) {
+		const value = normalizedAmount(raw, field === 'amount');
+		if (value !== undefined) {
 			if (field === 'price' && /[eE]/.test(raw)) {
 				return { field, message: 'Enter a plain decimal price, e.g. 0.01.' };
 			}
 			if (field !== 'amount' && raw.startsWith('-')) {
 				return { field, message: 'Enter a ' + name + ' of zero or more.' };
 			}
-			const { value } = normalizeNumberWithWarning(raw);
 			if (!checkMagnitude(value, raw)) return;
 		}
 		const message = s[field].trim()

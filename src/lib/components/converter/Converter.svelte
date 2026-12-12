@@ -295,7 +295,8 @@
 		}
 		const state = guidedState(text);
 		heldText = state || !text ? undefined : text;
-		form = state ?? defaultState(DEFAULT_TASK);
+		// Keep the exact spelling of a number (e.g. "25.") on an unchanged round trip.
+		if (!state || text !== composed) form = state ?? defaultState(DEFAULT_TASK);
 		mode = 'guided';
 		if (heldText !== undefined) {
 			// Flush a newer typed edit without replacing it with the example below.
