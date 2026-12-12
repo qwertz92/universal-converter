@@ -45,6 +45,7 @@ import { FuelRegistry } from '#lib/fuels/registry.js';
 import {
 	canConvertWithinDimension,
 	convertWithinDimension,
+	ExtendedDecimal,
 	scaleAmount,
 	toBaseValue
 } from '#lib/units/exact-conversions.js';
@@ -196,7 +197,15 @@ export function createConverter(data: DataBundle): Converter {
 				case 'power': {
 					const energy = buildPowerGroups(builder, query.value, unit, opts);
 					if (fuel && energy && energy.raw !== null) {
-						buildFuelFromEnergy(builder, energy.raw, units.get(energy.unit_id)!, fuel, basis, opts);
+						buildFuelFromEnergy(
+							builder,
+							energy.raw,
+							units.get(energy.unit_id)!,
+							fuel,
+							basis,
+							opts,
+							energyFromPowerJ(query.value, unit, opts.time)
+						);
 					}
 					break;
 				}
@@ -391,6 +400,26 @@ export function createConverter(data: DataBundle): Converter {
 			builder.resultFor(price.per_unit_id) ?? bridgeFromExistingRow(builder, perUnit, options);
 
 		if (!row || row.raw === null) {
+			if (
+				from.dimension === 'power' &&
+				!options.time &&
+				(perUnit.dimension === 'energy' || isEmissionMass(perUnit.dimension))
+			) {
+				builder.add({
+					value: null,
+					raw: null,
+					unit_id: CURRENCY_UNIT_ID,
+					unit_label: price.currency,
+					category: 'cost',
+					exactness: 'context_required',
+					missing: ['time'],
+					explanation: `Supply a duration to calculate energy before applying the price per ${unitLabel(perUnit)}.`,
+					assumptions: [],
+					warnings: [],
+					source_refs: []
+				});
+				return;
+			}
 			const emissionGap =
 				(from.dimension === 'energy' || (from.dimension === 'power' && options.time)) &&
 				missingEmissionContext(fuel, perUnit, options);
@@ -424,40 +453,43 @@ export function createConverter(data: DataBundle): Converter {
 
 		// Multiply the rate into the numerator before dividing. E.g. a result
 		// of 7/3600 h is recurring, but 7 × 18/3600 EUR is exactly 3.5 cents.
-		const pricedBase = scaleAmount(value, price.amount, options.time?.value ?? '0')
-			.times(from.to_base_factor)
-			.times(price.amount);
+		const pricedBase = new ExtendedDecimal(value).times(from.to_base_factor).times(price.amount);
 		const massHeatingValue =
 			fuel && perUnit.dimension === 'mass'
 				? pickHeatingValue(fuel, options.basis ?? 'lhv', 'per_mass')
 				: undefined;
 		const timeUnit = options.time && units.get(options.time.unit_id);
+		const seconds =
+			options.time && timeUnit?.dimension === 'time'
+				? new ExtendedDecimal(toBaseValue(options.time.value, timeUnit))
+				: undefined;
+		const pricedJoules =
+			from.dimension === 'energy'
+				? pricedBase
+				: from.dimension === 'power' && seconds
+					? pricedBase.times(seconds)
+					: undefined;
 		let total: Decimal;
 		if (canConvertWithinDimension(from, perUnit)) {
 			total = pricedBase.div(perUnit.to_base_factor);
-		} else if (
-			options.time &&
-			timeUnit?.dimension === 'time' &&
-			from.dimension === 'power' &&
-			perUnit.dimension === 'energy'
-		) {
-			total = pricedBase
-				.times(toBaseValue(options.time.value, timeUnit))
-				.div(perUnit.to_base_factor);
-		} else if (
-			options.time &&
-			timeUnit?.dimension === 'time' &&
-			from.dimension === 'energy' &&
-			perUnit.dimension === 'power'
-		) {
-			const seconds = scaleAmount(toBaseValue(options.time.value, timeUnit));
+		} else if (pricedJoules && perUnit.dimension === 'energy') {
+			total = pricedJoules.div(perUnit.to_base_factor);
+		} else if (seconds && from.dimension === 'energy' && perUnit.dimension === 'power') {
 			total = pricedBase.div(seconds.times(perUnit.to_base_factor));
-		} else if (massHeatingValue && from.dimension === 'energy') {
-			// The fuel pipeline divided the energy by the selected J/kg value.
-			// Apply the rate before that division, including for a per-tonne tariff.
-			total = pricedBase.div(new Decimal(massHeatingValue.jPerBase).times(perUnit.to_base_factor));
+		} else if (massHeatingValue && pricedJoules) {
+			total = pricedJoules.div(
+				new ExtendedDecimal(massHeatingValue.jPerBase).times(perUnit.to_base_factor)
+			);
+		} else if (pricedJoules && fuel && isElectricity(fuel) && isEmissionMass(perUnit.dimension)) {
+			// Apply the same grid factor to the rate-weighted numerator. A kWh
+			// denominator otherwise rounds the amount before the tariff cancels it.
+			const weighted = electricityEmissions(fuel, options, pricedJoules.toFixed()).find(
+				(r) => units.get(r.unit_id)?.dimension === perUnit.dimension
+			);
+			if (!weighted?.raw) return;
+			total = new ExtendedDecimal(weighted.raw).div(perUnit.to_base_factor);
 		} else {
-			total = scaleAmount(row.raw, price.amount).times(price.amount);
+			total = new ExtendedDecimal(row.raw).times(price.amount);
 		}
 		// The BADGE is what a reader scans, and it must not claim a provenance
 		// this number does not have. EXACTNESS_ORDER deliberately ranks a user
@@ -918,6 +950,15 @@ export function createConverter(data: DataBundle): Converter {
 		};
 	}
 
+	/** Reuse the original joules for downstream factors, before expressing them in kWh. */
+	function energyFromPowerJ(value: string, power: Unit, time?: Quantity): string | undefined {
+		const timeUnit = time && units.get(time.unit_id);
+		if (!time || timeUnit?.dimension !== 'time') return;
+		return scaleAmount(toBaseValue(value, power), time.value)
+			.times(toBaseValue(time.value, timeUnit))
+			.toFixed();
+	}
+
 	function powerTimesTime(
 		value: string,
 		powerUnit: Unit,
@@ -930,9 +971,8 @@ export function createConverter(data: DataBundle): Converter {
 		if (!timeUnit || timeUnit.dimension !== 'time') return undefined;
 		const outUnit = energyUnit ?? units.get('kilowatt_hour')!;
 		if (outUnit.dimension !== 'energy') return undefined;
-		const watts = scaleAmount(toBaseValue(value, powerUnit), time.value);
-		const seconds = scaleAmount(toBaseValue(time.value, timeUnit));
-		const joules = watts.times(seconds).toFixed();
+		const joules = energyFromPowerJ(value, powerUnit, time);
+		if (joules === undefined) return undefined;
 		const energy = convertWithinDimension(joules, units.get('joule')!, outUnit);
 		// Arithmetic is exact but bounded by the least-exact input (§A.3, §C.7).
 		const exactness = combineExactness(powerUnit.exactness, timeUnit.exactness, outUnit.exactness);
@@ -1097,10 +1137,11 @@ export function createConverter(data: DataBundle): Converter {
 		unit: Unit,
 		fuel: Fuel,
 		basis: HeatingBasis,
-		options: EngineOptions
+		options: EngineOptions,
+		suppliedJoules?: string
 	): void {
 		applyFuelWarnings(builder, fuel);
-		const energyJ = toBaseValue(value, unit);
+		const energyJ = suppliedJoules ?? toBaseValue(value, unit);
 		const inputEnergy = builder.resultFor(unit.id);
 		const energySourceRefs = inputEnergy?.source_refs ?? unit.source_refs ?? [];
 		const energyExactness = inputEnergy?.exactness ?? unit.exactness;

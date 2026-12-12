@@ -16,7 +16,7 @@ Decimal.set({ precision: 40 });
 // Queries can contain up to 200 characters. Leave room for unit factors
 // when a long decimal would otherwise lose significant digits during scaling.
 // Keep this local so the normal precision of the contextual pipelines is stable.
-const ExtendedDecimal = Decimal.clone({ precision: 256 });
+export const ExtendedDecimal = Decimal.clone({ precision: 256 });
 
 export function scaleAmount(value: string, ...operands: string[]): Decimal {
 	const amount = new Decimal(value);

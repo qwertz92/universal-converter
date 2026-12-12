@@ -180,3 +180,19 @@ it.each([
 	expect(cost).toMatchObject({ raw, value, basis: 'lhv' });
 	expect(cost?.range).toBeUndefined();
 });
+
+it.each([
+	['400 kW lignite for 1 s at 0.14875 EUR/kg', '~0.01'],
+	['8000 kW lignite for 1 s at 625 EUR/t CO2', '~0.51'],
+	['4 MJ electricity at 1500 EUR/t CO2e', '~0.30'],
+	['14.9999999999999999999999999999999999999999999999 GJ lignite at 5 EUR/t CO2', '~7.57'],
+	['1e30 s at 1000000000000 EUR/h', '~277777777777777777777777777777777777777.78']
+])('preserves the price boundary across intermediate unit changes in %s', (text, value) => {
+	const cost = rows(text, { region: 'UK', year: 2025 }).find((r) => r.category === 'cost');
+	expect(cost?.value).toBe(value);
+});
+
+it('asks for duration before pricing emissions from power', () => {
+	const cost = rows('5 kW electricity at 100 EUR/t CO2e').find((r) => r.category === 'cost');
+	expect(cost).toMatchObject({ raw: null, missing: ['time'] });
+});
