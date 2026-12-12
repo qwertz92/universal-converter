@@ -768,7 +768,10 @@
 	     own input is expected (web.dev/articles/cls excludes shifts within 500 ms
 	     of input); empty space is paid on every visit. flow-root keeps the task
 	     strip's negative margin inside this box. -->
-	<div class="flow-root">
+	<!-- An edit made before hydration changes the native field alone, leaving
+	     the prerendered example available for download as if it were current. -->
+	<fieldset class="flow-root min-w-0" disabled={!settled}>
+		<legend class="sr-only">Conversion inputs</legend>
 		{#if mode === 'guided'}
 			<GuidedForm
 				bind:form
@@ -801,7 +804,7 @@
 				<QuickExamples onpick={useExample} />
 			</div>
 		{/if}
-	</div>
+	</fieldset>
 
 	<!-- Fuel context prompt (rulebook §C.8: "pick a material") -->
 	{#if needsFuel && !pending && !incomplete}
