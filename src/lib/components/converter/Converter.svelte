@@ -284,8 +284,10 @@
 			return;
 		}
 		const text = effectiveQuery(queryText).text;
-		if (!text && !composed) {
-			// Switching away from an unfinished form and back is not a reset.
+		if (!text) {
+			// Preserve an unfinished form. Clearing a text query should leave
+			// a blank amount, not introduce a new worked example.
+			if (composed) form = { ...form, amount: '' };
 			mode = 'guided';
 			runConversion('');
 			pushUrl();
