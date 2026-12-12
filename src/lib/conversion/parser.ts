@@ -38,14 +38,14 @@
 
 import Decimal from 'decimal.js';
 import type { Efficiency, ParseError, ParseResult, ParsedQuery, Price, Quantity } from './types';
-import type { UnitRegistry } from '#lib/units/registry.js';
+import type { UnitMatch, UnitRegistry } from '#lib/units/registry.js';
 import { normalizeLoose } from '#lib/units/aliases.js';
 import type { FuelRegistry } from '#lib/fuels/registry.js';
 
-/** Leading number: optional sign, digits with `.` or `,` decimal (leading-dot
- *  decimals like ".5" allowed), optional exponent. */
-const NUMBER_RE =
-	/^([+-]?(?:\d{1,3}(?:\s\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)*|[.,]\d+)(?:[eE][+-]?\d+)?)/;
+// Capture a full candidate, including malformed grouping, so validation
+// rejects it rather than handing its unparsed digits to the unit/fuel matcher.
+const NUMERIC_MANTISSA = String.raw`[+-]?(?:\d+(?:[.,\s]+\d+)*|[.,]\d+)`;
+const NUMBER_RE = new RegExp(String.raw`^(${NUMERIC_MANTISSA}(?:[eE][+-]?\d+)?)`);
 
 /** Hard input-length guard (a query is a value + a unit + maybe a fuel). */
 const MAX_INPUT_LENGTH = 200;
@@ -62,7 +62,8 @@ const STRONG_TARGET_WORDS = new Set(['to', 'into', '->', '→', '⇒', '=', '=>'
  *  simply left in place for the fuel/unit matcher. */
 const WEAK_TARGET_WORDS = new Set(['in', 'as']);
 /** Keywords introducing a duration for the power→energy bridge. */
-const DURATION_WORDS = new Set(['for', 'over', 'during', '×', 'x', '*', '·']);
+const MULTIPLICATION_WORDS = new Set(['×', 'x', '*', '·']);
+const DURATION_WORDS = new Set(['for', 'over', 'during', ...MULTIPLICATION_WORDS]);
 /** Introduces a user-supplied unit price: `1000 kWh at 0.32 EUR/kWh`. */
 const PRICE_WORDS = new Set(['at', '@', 'costing']);
 /** Articles accepted in a duration ("for an hour" → 1 hour). */
@@ -74,10 +75,9 @@ const FILLER_WORDS = new Set(['of', 'the', 'a', 'an']);
 const LEADING_FILLER_RE =
 	/^(?:please|convert|calculate|compute|show me|give me|tell me|what(?:'s| is)|whats|how many|how much|is|are|bitte|berechne|rechne|umrechnen|wandle|zeig(?:e)? mir|was (?:ist|sind)|wie viel(?:e)?|wieviel(?:e)?)\s+/i;
 /**
- * "how many X in Y" / "how much X is in Y" — rewritten to "Y to X" so the
- * ordinary grammar handles it. When X is not a unit at all ("how much CO2 is in
- * 1 L diesel") the wanted half is simply dropped and the source is converted:
- * loose phrasing should still get an answer, never a manufactured error.
+ * "how many X in Y" / "how much X is in Y" — split into source and target
+ * for the ordinary grammar. A qualitative request such as "how much CO2
+ * is in 1 L diesel" uses the ordinary result groups without naming a unit.
  */
 const ASK_RE =
 	/^how\s+(?:many|much)\s+(.+?)\s+(?:is\s+in|are\s+in|in|is|are|for|of|from|does|do)\s+(.+?)(?:\s+(?:make|produce|emit|contain|have|has|give|release))?\??$/i;
@@ -89,11 +89,14 @@ const ASK_RE =
  * The catalog has been half-bilingual since v0.1 (erdgas, heizöl, wasserstoff,
  * steinkohle, benzin all resolve), but the GRAMMAR was English-only — so a
  * German sentence hit "Start with a number", the least useful message the tool
- * has, for a phrasing this audience is likely to use. Rewritten into `Y to X`
- * exactly like the English form, so one grammar serves both.
+ * has, for a phrasing this audience is likely to use. Both languages split
+ * into the same source and target.
  */
 const ASK_DE_RE =
 	/^wie\s*(?:viel|viele)\s+(.+?)\s+(?:sind\s+in|steckt\s+in|stecken\s+in|ist\s+in|hat|haben|macht|machen|entspricht|in)\s+(.+?)\??$/i;
+
+const QUALITATIVE_TARGET_RE =
+	/^(?:energy|energie|heat|wärme|emissions?|emissionen|co[2₂]e?|carbon dioxide|kohlendioxid)$/i;
 
 /**
  * Quantities people plausibly try that this tool deliberately does not cover
@@ -288,7 +291,7 @@ export function parseQuery(text: string, units: UnitRegistry, fuels: FuelRegistr
 	}
 
 	// 0. Normalise conversational shapes into the core grammar.
-	const working = prepare(trimmed, units);
+	const { text: working, wanted } = prepare(trimmed);
 
 	// 1. Extract the leading numeric literal.
 	const numMatch = working.match(NUMBER_RE);
@@ -336,6 +339,7 @@ export function parseQuery(text: string, units: UnitRegistry, fuels: FuelRegistr
 	let words = rest.split(/\s+/);
 	let targetUnitId: string | undefined;
 	let time: Quantity | undefined;
+	let durationOperator: string | undefined;
 
 	// Efficiency before price: both are introduced by "at", and an efficiency is
 	// unambiguous (a percentage or an explicit COP), so recognising it first
@@ -343,7 +347,11 @@ export function parseQuery(text: string, units: UnitRegistry, fuels: FuelRegistr
 	const efficiencyClause = peelEfficiency(words);
 	if (efficiencyClause && 'error' in efficiencyClause) return err(efficiencyClause.error);
 	const efficiency = efficiencyClause?.efficiency;
-	if (efficiencyClause) words = efficiencyClause.rest;
+	if (efficiencyClause) {
+		words = efficiencyClause.rest;
+		if (peelEfficiency(words)) return duplicateClause('efficiency');
+		if (efficiencyClause.note) notes.push(`efficiency: ${efficiencyClause.note}`);
+	}
 
 	// A price clause is peeled next: it ends in a unit ("…/kWh") that the target
 	// and fuel matchers would otherwise try to claim.
@@ -352,6 +360,7 @@ export function parseQuery(text: string, units: UnitRegistry, fuels: FuelRegistr
 	const price = priceClause?.price;
 	if (priceClause) {
 		words = priceClause.rest;
+		if (peelPrice(words, units)) return duplicateClause('price');
 		if (priceClause.note) notes.push(`price: ${priceClause.note}`);
 	}
 
@@ -370,19 +379,26 @@ export function parseQuery(text: string, units: UnitRegistry, fuels: FuelRegistr
 			}
 			words = duration.rest;
 			time = duration.time;
+			durationOperator = duration.operator;
 			if (duration.note) notes.push(`duration: ${duration.note}`);
 			continue;
 		}
-		if (targetUnitId === undefined) {
-			const target = peelTarget(words, units);
-			if (target && 'error' in target) return err(target.error);
-			if (target) {
-				words = target.rest;
-				targetUnitId = target.unitId;
-				continue;
-			}
+		const target = peelTarget(words, units);
+		if (target && 'error' in target) return err(target.error);
+		if (target) {
+			if (targetUnitId !== undefined) return duplicateClause('target');
+			words = target.rest;
+			targetUnitId = target.unitId;
+			continue;
 		}
 		break;
+	}
+
+	if (wanted !== undefined) {
+		if (targetUnitId !== undefined) return duplicateClause('target');
+		const target = resolveTarget(wanted, units, true);
+		if (target && 'error' in target) return err(target.error);
+		targetUnitId = target?.unitId;
 	}
 
 	if (words.length === 0) {
@@ -397,18 +413,7 @@ export function parseQuery(text: string, units: UnitRegistry, fuels: FuelRegistr
 	// 3. Try to interpret the whole remainder as a unit ("kilowatt hour").
 	const wholeMatch = units.resolve(restWithoutClauses);
 	if (wholeMatch.kind === 'match') {
-		return ok({
-			value,
-			unit_id: wholeMatch.unit.id,
-			dimension: wholeMatch.unit.dimension,
-			target_unit_id: targetUnitId,
-			time,
-			price,
-			efficiency,
-			confidence: wholeMatch.via === 'symbol' ? 1 : 0.95,
-			notes: aliasNote(wholeMatch, notes),
-			original_input: original
-		});
+		return parsedUnit(wholeMatch);
 	}
 	if (wholeMatch.kind === 'ambiguous') {
 		return err({
@@ -480,9 +485,17 @@ export function parseQuery(text: string, units: UnitRegistry, fuels: FuelRegistr
 				// tool exists to avoid, so the omission is stated.
 				const meaningful = leftover.filter((w) => !FILLER_WORDS.has(w.toLowerCase()));
 				if (meaningful.length > 0) {
+					const phrase = meaningful.join(' ');
 					const fuelName = fuels.get(fuelId)?.names[0] ?? fuelId;
+					if (meaningful.some((w) => NUMBER_RE.test(w))) {
+						return err({
+							kind: 'unsupported_value',
+							message: `Could not place "${phrase}" before ${fuelName}. Give one amount and a material from the catalog, e.g. "${value} ${match.unit.symbols[0]} ${fuelName}".`,
+							token: phrase
+						});
+					}
 					notes.push(
-						`ignored "${meaningful.join(' ')}" — it is not a unit or a material in the catalog; the answer is for plain ${fuelName}`
+						`ignored "${phrase}" — it is not a unit or a material in the catalog; the answer is for plain ${fuelName}`
 					);
 				}
 			}
@@ -531,19 +544,7 @@ export function parseQuery(text: string, units: UnitRegistry, fuels: FuelRegistr
 					hint: 'Pick a material from the list, or drop it to convert the plain unit.'
 				});
 			}
-			return ok({
-				value,
-				unit_id: match.unit.id,
-				dimension: match.unit.dimension,
-				fuel_id: fuelId,
-				target_unit_id: targetUnitId,
-				time,
-				price,
-				efficiency,
-				confidence: match.via === 'symbol' ? 1 : 0.9,
-				notes: aliasNote(match, notes),
-				original_input: original
-			});
+			return parsedUnit(match, fuelId);
 		}
 		if (match.kind === 'ambiguous') {
 			return err({
@@ -558,11 +559,46 @@ export function parseQuery(text: string, units: UnitRegistry, fuels: FuelRegistr
 	// 5. Nothing matched the unit slot — unknown unit, with suggestions
 	//    (computed exactly once, here, on the failing token — see registry).
 	return err(unknownUnitError(unitWords.join(' '), unitWords[0], units));
+
+	function parsedUnit(match: Extract<UnitMatch, { kind: 'match' }>, fuelId?: string): ParseResult {
+		if (
+			match.unit.dimension === 'energy' &&
+			durationOperator !== undefined &&
+			MULTIPLICATION_WORDS.has(durationOperator)
+		) {
+			return err({
+				kind: 'unsupported_value',
+				message:
+					'Average power is energy divided by time. Use a duration such as "6 kWh over 3 h to kW".',
+				token: durationOperator
+			});
+		}
+		return ok({
+			value,
+			unit_id: match.unit.id,
+			dimension: match.unit.dimension,
+			fuel_id: fuelId,
+			target_unit_id: targetUnitId,
+			time,
+			price,
+			efficiency,
+			confidence: match.via === 'symbol' ? 1 : fuelId ? 0.9 : 0.95,
+			notes: aliasNote(match, notes),
+			original_input: original
+		});
+	}
 }
 
 /* ------------------------------------------------------------------ *
  * Clause peeling
  * ------------------------------------------------------------------ */
+
+function duplicateClause(clause: string): ParseResult {
+	return err({
+		kind: 'unsupported_value',
+		message: `More than one ${clause} was given. Keep one ${clause} per query.`
+	});
+}
 
 /**
  * Split off a trailing `to <unit>` clause. Returns `undefined` when there is no
@@ -580,25 +616,30 @@ function peelTarget(
 		const weak = WEAK_TARGET_WORDS.has(w);
 		if (!strong && !weak) continue;
 
-		const tail = words.slice(i + 1).join(' ');
-		const match = units.resolve(tail);
-		if (match.kind === 'match') {
-			return { rest: words.slice(0, i), unitId: match.unit.id };
-		}
-		if (match.kind === 'ambiguous') {
-			return {
-				error: {
-					kind: 'ambiguous_unit',
-					message: `The target "${match.token}" is ambiguous — pick the one you mean:`,
-					token: match.token,
-					interpretations: match.interpretations
-				}
-			};
-		}
-		if (strong) {
-			return { error: unknownUnitError(tail, words[i + 1], units, true) };
-		}
+		const target = resolveTarget(words.slice(i + 1).join(' '), units, strong);
+		if (target) return 'error' in target ? target : { ...target, rest: words.slice(0, i) };
 	}
+	return undefined;
+}
+
+function resolveTarget(
+	text: string,
+	units: UnitRegistry,
+	strong: boolean
+): { unitId: string } | { error: ParseError } | undefined {
+	const match = units.resolve(text);
+	if (match.kind === 'match') return { unitId: match.unit.id };
+	if (match.kind === 'ambiguous') {
+		return {
+			error: {
+				kind: 'ambiguous_unit',
+				message: `The target "${match.token}" is ambiguous — pick the one you mean:`,
+				token: match.token,
+				interpretations: match.interpretations
+			}
+		};
+	}
+	if (strong) return { error: unknownUnitError(text, text.split(' ')[0], units, true) };
 	return undefined;
 }
 
@@ -613,18 +654,11 @@ function peelTarget(
  */
 function peelEfficiency(
 	words: string[]
-): { rest: string[]; efficiency: Efficiency } | { error: ParseError } | undefined {
+): { rest: string[]; efficiency: Efficiency; note?: string } | { error: ParseError } | undefined {
 	const text = words.join(' ');
 
-	// "85% efficiency" / "85 % efficient" / "at 85%" only when the word is there.
-	const pct = text.match(
-		/\s*(?:at|@|with)?\s*(?:an?\s+)?(\d+(?:[.,]\d+)?)\s*%\s*(?:efficiency|efficient|eff\.?)\b\.?/i
-	);
-	// "COP 3.5" / "3.5 COP" / "a COP of 3.5" / "SCOP 3.1"
-	const cop =
-		text.match(/\s*(?:at|@|with)?\s*(?:an?\s+)?s?cop\s*(?:of\s*)?(\d+(?:[.,]\d+)?)/i) ??
-		text.match(/\s*(?:at|@|with)?\s*(\d+(?:[.,]\d+)?)\s*s?cop\b/i);
-
+	const pct = text.match(PERCENT_EFFICIENCY_RE);
+	const cop = text.match(COP_BEFORE_RE) ?? text.match(COP_AFTER_RE);
 	const hit = pct ?? cop;
 	if (!hit) return undefined;
 
@@ -638,18 +672,17 @@ function peelEfficiency(
 	// once (see the separator normalisation in `prepare`).
 	const numberAt = (hit.index ?? 0) + hit[0].indexOf(hit[1]);
 	const before = numberAt > 0 ? text[numberAt - 1] : '';
-	// Only DIGIT-ish neighbours disqualify. A letter before the number is the
-	// glued form people actually write — "COP3.5", "85%efficiency" — and
-	// rejecting those broke input that had worked. What must not match is a
-	// number continuing: "1e5" (the e preceded by a digit), "1.5", "1,5", "-5".
+	// Reject matches starting inside a number, such as the "5" of "1e5 COP".
 	const glued =
 		/[\d.,+-]/.test(before) ||
 		(/[eE]/.test(before) && numberAt > 1 && /\d/.test(text[numberAt - 2]));
 	if (before !== '' && glued) return undefined;
 
-	const raw = normalizeNumber(hit[1]);
+	const { value: raw, warning: note } = normalizeNumberWithWarning(hit[1]);
+	const magnitude = checkMagnitude(raw, hit[1]);
+	if (magnitude) return { error: magnitude };
 	const value = new Decimal(raw);
-	if (!value.isFinite() || value.lessThanOrEqualTo(0)) {
+	if (value.lessThanOrEqualTo(0)) {
 		return {
 			error: {
 				kind: 'unsupported_value',
@@ -668,8 +701,21 @@ function peelEfficiency(
 		.split(/\s+/)
 		.filter((w) => w !== '');
 
-	return { rest, efficiency: { ratio, label, kind: isPercent ? 'percent' : 'cop' } };
+	return { rest, efficiency: { ratio, label, kind: isPercent ? 'percent' : 'cop' }, note };
 }
+
+const PERCENT_EFFICIENCY_RE = new RegExp(
+	String.raw`\s*(?:at|@|with)?\s*(?:an?\s+)?(${NUMERIC_MANTISSA})\s*%\s*(?:efficiency|efficient|eff\.?)\b\.?`,
+	'i'
+);
+const COP_BEFORE_RE = new RegExp(
+	String.raw`\s*(?:at|@|with)?\s*(?:an?\s+)?\bs?cop\s*(?:of\s*)?(${NUMERIC_MANTISSA})(?![\w.,+-])`,
+	'i'
+);
+const COP_AFTER_RE = new RegExp(
+	String.raw`\s*(?:at|@|with)?\s*(${NUMERIC_MANTISSA})\s*s?cop\b`,
+	'i'
+);
 
 /**
  * Split off a trailing `at <amount> <currency>/<unit>` clause —
@@ -699,7 +745,19 @@ function peelPrice(
 		if (!m) continue;
 		const [, rawAmount, currency, perUnit] = m;
 
-		// The "currency" slot accepts any non-digit token, which let a ratio of two
+		// Currency labels can be names, codes or symbols, including "zł" and "US$".
+		// Other non-digit tokens, such as a percentage, are not money.
+		if (!/^(?:\p{L}+[.]?\p{Sc}?|\p{Sc})$/u.test(currency)) {
+			return {
+				error: {
+					kind: 'unsupported_value',
+					message: `"${currency}" is not a currency label. Try a price like "0.32 EUR/kWh".`,
+					token: currency
+				}
+			};
+		}
+
+		// Accepting any token without checking the registry let a ratio of two
 		// UNITS through: `1 L diesel at 0.84 kg/L` produced a Cost group reading
 		// "~0.84 kg" — money in kilograms, for an input the rulebook itself gives
 		// as the user-density example. A token that names a unit is not a currency.
@@ -718,6 +776,16 @@ function peelPrice(
 		}
 
 		const match = units.resolve(perUnit.trim());
+		if (match.kind === 'ambiguous') {
+			return {
+				error: {
+					kind: 'ambiguous_unit',
+					message: `"${match.token}" is ambiguous. Pick the unit the price is per.`,
+					token: match.token,
+					interpretations: match.interpretations
+				}
+			};
+		}
 		if (match.kind !== 'match') {
 			return {
 				error: {
@@ -728,19 +796,15 @@ function peelPrice(
 			};
 		}
 
-		// The RAW shape is checked before normalising, because normalisation is
-		// lossy: "1,2,3" would come out as "123" and "1.2.3" would reach Decimal
-		// and throw. A price is a plain number, optionally grouped.
-		const rawTrimmed = rawAmount.trim().replace(/\s+/g, '');
-		const wellFormed =
-			/^\d{1,3}(?:[.,]\d{3})*(?:[.,]\d+)?$/.test(rawTrimmed) ||
-			/^\d+(?:[.,]\d+)?$/.test(rawTrimmed);
+		// The normalizer preserves malformed grouping verbatim, so validate the
+		// normalized amount before passing it to Decimal.
+		const rawTrimmed = rawAmount.trim();
 
 		// normalizeNumberWithWarning, not normalizeNumber: the thousands-separator
 		// reading of "1,500" is a guess, and swallowing the warning here would bill
 		// a German-locale user 1000x what they meant with nothing on screen.
 		const { value: amount, warning: amountWarning } = normalizeNumberWithWarning(rawTrimmed);
-		if (!wellFormed || !/^\d+(?:\.\d+)?$/.test(amount)) {
+		if (!/^[+-]?\d+(?:\.\d+)?$/.test(amount)) {
 			return {
 				error: {
 					kind: 'unsupported_value',
@@ -778,13 +842,17 @@ function peelPrice(
 function peelDuration(
 	words: string[],
 	units: UnitRegistry
-): { rest: string[]; time: Quantity; note?: string } | { error: ParseError } | undefined {
+):
+	| { rest: string[]; time: Quantity; operator: string; note?: string }
+	| { error: ParseError }
+	| undefined {
 	for (let i = words.length - 2; i >= 0; i--) {
-		if (!DURATION_WORDS.has(words[i].toLowerCase())) continue;
+		const operator = words[i].toLowerCase();
+		if (!DURATION_WORDS.has(operator)) continue;
 		const parsed = parseDuration(words.slice(i + 1), units);
 		if (!parsed) continue;
 		if ('error' in parsed) return parsed;
-		return { rest: words.slice(0, i), time: parsed.time, note: parsed.note };
+		return { rest: words.slice(0, i), ...parsed, operator };
 	}
 	return undefined;
 }
@@ -801,12 +869,14 @@ function parseDuration(
 ): { time: Quantity; note?: string } | { error: ParseError } | undefined {
 	if (tail.length === 0) return undefined;
 	let text = tail.join(' ').trim();
-	let value = '1';
-	let rawValue = '1';
+	let value: string | undefined;
+	let rawValue: string | undefined;
 	let note: string | undefined;
 
 	if (DURATION_ARTICLES.has(tail[0].toLowerCase())) {
 		text = tail.slice(1).join(' ').trim();
+		value = '1';
+		rawValue = tail[0];
 	} else {
 		const numMatch = text.match(NUMBER_RE);
 		if (numMatch) {
@@ -821,6 +891,15 @@ function parseDuration(
 
 	const match = units.resolve(text);
 	if (match.kind !== 'match' || match.unit.dimension !== 'time') return undefined;
+	if (value === undefined || rawValue === undefined) {
+		return {
+			error: {
+				kind: 'missing_value',
+				message: `Give an amount of time, e.g. "3 ${match.unit.symbols[0]}".`,
+				token: text
+			}
+		};
+	}
 
 	// The leading value has a magnitude guard; the duration needs the same one,
 	// or "5 kW for 1e5000 h" produces a 5000-digit answer from a 17-char query.
@@ -845,30 +924,29 @@ function parseDuration(
 
 /**
  * Normalise conversational phrasing into the core grammar: drop leading filler
- * and trailing punctuation, space out arrow/equals operators so they tokenise,
- * and rewrite "how many X in Y" into "Y to X".
+ * and trailing punctuation, space out operators, and extract any target from
+ * a conversational question.
  */
-function prepare(input: string, units: UnitRegistry): string {
+function prepare(input: string) {
 	let text = input.replace(/\s+/g, ' ').trim();
-	// Strip a trailing question mark and stray "?" tokens ("1 kWh = ? MJ").
-	text = text.replace(/\?+/g, ' ').replace(/\s+/g, ' ').trim();
+	// Allow trailing punctuation and a result placeholder ("1 kWh = ? MJ").
+	// A question mark inside digits is part of an invalid number.
+	text = text
+		.replace(/\?+$/, '')
+		.replace(/(=>|->|→|⇒|=|\b(?:to|into|in|as)\b)\s*\?+\s*/gi, '$1 ')
+		.trim();
 
-	const ask = text.match(ASK_RE) ?? text.match(ASK_DE_RE);
-	if (ask) {
-		const wanted = ask[1].trim();
-		const source = ask[2].trim();
-		// Only rewrite when the source half actually starts with a number —
-		// otherwise we would invent a reading of a sentence we did not parse.
-		if (NUMBER_RE.test(source)) {
-			// Keep the wanted half only when it really names a unit. "how much CO2
-			// is in 1 L diesel" then converts the litre of diesel (whose emissions
-			// are one of the groups) instead of failing on a non-unit target.
-			text = units.resolve(wanted).kind === 'match' ? `${source} to ${wanted}` : source;
-		}
-	}
-
+	let wanted: string | undefined;
 	let previous: string;
 	do {
+		const ask = text.match(ASK_RE) ?? text.match(ASK_DE_RE);
+		if (ask && NUMBER_RE.test(ask[2])) {
+			// Keep a conversational target apart from the source clauses, so a
+			// price in the source cannot consume it as part of its denominator.
+			if (!QUALITATIVE_TARGET_RE.test(ask[1])) wanted = ask[1];
+			text = ask[2];
+			break;
+		}
 		previous = text;
 		text = text.replace(LEADING_FILLER_RE, '').trim();
 	} while (text !== previous);
@@ -880,19 +958,19 @@ function prepare(input: string, units: UnitRegistry): string {
 	// before 16.4, and because this is a regex literal the whole module would
 	// fail to evaluate there — taking the entire site down, not just this input.
 	text = text
-		.replace(/(=>|->|→|⇒|×|·|\*)/g, ' $1 ')
-		.replace(/([^\s=])=([^\s=])/g, '$1 = $2')
+		.replace(/(=>|->|→|⇒|×|·|\*|=)/g, ' $1 ')
 		.replace(/\s+/g, ' ')
 		.trim();
 
-	return text;
+	return { text, wanted };
 }
 
 /** Reject values whose magnitude is outside the supported decimal range. */
 function checkMagnitude(value: string, rawNumber: string): ParseError | undefined {
 	try {
 		const d = new Decimal(value);
-		if (!d.isFinite() || (!d.isZero() && (d.e > MAX_ABS_EXPONENT || d.e < -MAX_ABS_EXPONENT))) {
+		const underflowed = d.isZero() && /[1-9]/.test(value.split(/[eE]/)[0]);
+		if (!d.isFinite() || underflowed || (!d.isZero() && Math.abs(d.e) > MAX_ABS_EXPONENT)) {
 			return {
 				kind: 'unsupported_value',
 				message: `The value ${rawNumber} is outside the supported range (10^±${MAX_ABS_EXPONENT}).`,
@@ -981,6 +1059,11 @@ export interface NormalizedNumber {
 }
 
 export function normalizeNumberWithWarning(raw: string): NormalizedNumber {
+	// Spaces can group thousands, but cannot be erased from arbitrary digits
+	// ("1 2" is not 12). A grouped amount may have one decimal separator.
+	if (/\s/.test(raw) && !/^[+-]?[1-9]\d{0,2}(?:\s\d{3})+(?:[.,]\d+)?(?:[eE][+-]?\d+)?$/.test(raw)) {
+		return { value: raw };
+	}
 	const compact = raw.replace(/\s+/g, '');
 	const exponent = compact.match(/[eE][+-]?\d+$/)?.[0] ?? '';
 	const mantissa = compact
