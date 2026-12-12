@@ -339,6 +339,7 @@
 		openQuery(queryText);
 		remember(runConversion(queryText));
 		pushUrl();
+		void revealResults(true);
 	}
 
 	function pushUrl(): void {
@@ -461,12 +462,13 @@
 	 * debounced keystroke, and not at all when the results are already in view.
 	 */
 	let resultsEl = $state<HTMLDivElement | null>(null);
-	async function revealResults(): Promise<void> {
+	async function revealResults(moveFocus = false): Promise<void> {
 		if (!browser) return;
 		await tick();
 		if (!resultsEl) return;
+		if (moveFocus) resultsEl.focus({ preventScroll: true });
 		const top = resultsEl.getBoundingClientRect().top;
-		if (top < window.innerHeight - 160) return;
+		if (top >= 0 && top < window.innerHeight - 160) return;
 		const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 		resultsEl.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
 	}
@@ -823,6 +825,9 @@
 	     area on every half-typed amount would collapse and re-grow the page. -->
 	<div
 		bind:this={resultsEl}
+		tabindex="-1"
+		role="region"
+		aria-label="Conversion results"
 		class="min-h-[7.5rem] scroll-mt-20 transition-opacity"
 		style={mode === 'guided' && !composed ? 'opacity:0.45' : undefined}
 		aria-busy={mode === 'guided' && !composed}
