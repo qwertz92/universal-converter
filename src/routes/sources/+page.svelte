@@ -164,7 +164,7 @@
 							href="#{s.id}"
 							class="inline-flex min-h-10 items-center text-xs hover:text-[var(--accent)]"
 							style="color:var(--text-faint)"
-							aria-label="Link to {s.title}"
+							aria-label="Permalink to {s.title}"
 						>
 							Permalink
 						</a>
@@ -178,7 +178,7 @@
 		How these feed into results is described on the
 		<a
 			href={resolve('methodology')}
-			class="hover:text-[var(--accent)]"
+			class="underline underline-offset-2 hover:text-[var(--accent)]"
 			style="color:var(--text-muted)"
 		>
 			methodology page

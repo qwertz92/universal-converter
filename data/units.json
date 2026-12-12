@@ -613,7 +613,7 @@
 			"is_exact": true,
 			"exactness": "exact",
 			"system": "US",
-			"notes": "A US liquid gallon equals 231 cubic inches, or exactly 0.003 785 411 784 m³ — about 20% smaller than the imperial gallon. The bare word 'gallon' is ambiguous, so this tool defaults to the US gallon and labels it as such.",
+			"notes": "A US liquid gallon equals 231 cubic inches, or exactly 0.003 785 411 784 m³ — about 20% smaller than the imperial gallon. The bare word 'gallon' is ambiguous, so this tool asks you to choose the US or imperial gallon.",
 			"source_refs": ["nist-sp811"]
 		},
 		{

@@ -158,7 +158,7 @@
 				Follow each source back to its primary document — that traceability is the point.
 				<a
 					href={resolve('methodology')}
-					class="hover:text-[var(--accent)]"
+					class="underline underline-offset-2 hover:text-[var(--accent)]"
 					style="color:var(--text-muted)"
 				>
 					How conversions work →
