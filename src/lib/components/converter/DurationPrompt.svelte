@@ -8,6 +8,7 @@
 	 * editable and shareable, and the engine still never assumes it.
 	 */
 	import type { Unit } from '#lib/conversion/types.js';
+	import { isAmount } from '#lib/ui/guided.js';
 
 	let {
 		units,
@@ -15,8 +16,8 @@
 		id = 'uc-duration'
 	}: {
 		units: Unit[];
-		/** Receives the duration clause to append, e.g. "for 3 h". */
-		onapply: (clause: string) => void;
+		/** Returns a validation message if the query cannot accept this duration. */
+		onapply: (clause: string) => string | undefined;
 		/**
 		 * Base for this instance's element ids. More than one prompt can exist on
 		 * a page — `5 kW to MJ` asks for a duration on the requested-target row
@@ -31,6 +32,8 @@
 
 	let amount = $state('1');
 	let unitId = $state('hour');
+	let error = $state<string>();
+	let field: HTMLInputElement;
 
 	const presets = [
 		{ label: '1 hour', clause: 'for 1 h' },
@@ -38,11 +41,17 @@
 		{ label: '1 year', clause: 'for 1 yr' }
 	];
 
-	function apply() {
-		const unit = timeUnits.find((u) => u.id === unitId) ?? timeUnits[0];
-		const n = amount.trim();
-		if (!unit || n === '') return;
-		onapply(`for ${n} ${unit.symbols[0]}`);
+	function apply(clause?: string): void {
+		if (clause) {
+			error = onapply(clause);
+		} else {
+			const unit = timeUnits.find((u) => u.id === unitId);
+			error =
+				unit && isAmount(amount)
+					? onapply(`for ${amount.trim()} ${unit.symbols[0]}`)
+					: 'Enter a duration as a number, e.g. 1.5.';
+		}
+		if (error) field.focus();
 	}
 </script>
 
@@ -51,12 +60,23 @@
 		<label for="{id}-amount" class="mb-1 block text-xs font-medium" style="color:var(--text-muted)">
 			For how long?
 		</label>
-		<div class="flex items-center gap-1.5">
+		<form
+			class="flex flex-wrap items-center gap-1.5"
+			onsubmit={(event) => {
+				event.preventDefault();
+				apply();
+			}}
+		>
 			<input
 				id="{id}-amount"
 				type="text"
 				inputmode="decimal"
+				enterkeyhint="go"
+				bind:this={field}
 				bind:value={amount}
+				aria-invalid={!!error || undefined}
+				aria-describedby={error ? `${id}-error` : undefined}
+				oninput={() => (error = undefined)}
 				class="uc-num w-20 rounded-lg border px-2.5 py-1.5 text-sm outline-none"
 				style="background:var(--surface);border-color:var(--border);color:var(--text)"
 			/>
@@ -72,14 +92,13 @@
 				{/each}
 			</select>
 			<button
-				type="button"
+				type="submit"
 				class="rounded-lg px-3 py-1.5 text-sm font-semibold"
 				style="background:var(--accent);color:var(--accent-contrast)"
-				onclick={apply}
 			>
 				Use
 			</button>
-		</div>
+		</form>
 	</div>
 
 	<div class="flex flex-wrap items-center gap-1.5 pb-1">
@@ -88,10 +107,20 @@
 				type="button"
 				class="rounded-full border px-2.5 py-1 text-xs font-medium hover:bg-[var(--surface-2)]"
 				style="border-color:var(--border);color:var(--text-muted)"
-				onclick={() => onapply(p.clause)}
+				onclick={() => apply(p.clause)}
 			>
 				{p.label}
 			</button>
 		{/each}
 	</div>
+	{#if error}
+		<p
+			id="{id}-error"
+			role="alert"
+			class="w-full text-sm wrap-anywhere"
+			style="color:var(--warn-fg)"
+		>
+			{error}
+		</p>
+	{/if}
 </div>

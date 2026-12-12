@@ -21,7 +21,9 @@
 		answerableTargets,
 		canChooseTarget,
 		defaultState,
+		guidedIssue,
 		priceablePerUnits,
+		swapUnits,
 		unitDimensions,
 		type GuidedState,
 		type GuidedTask
@@ -34,6 +36,7 @@
 		units,
 		fuels,
 		onchange,
+		onconfirm,
 		composed,
 		held,
 		onedittext
@@ -46,6 +49,7 @@
 		fuels: Fuel[];
 		/** Called after every edit; the parent re-runs the conversion. */
 		onchange: () => void;
+		onconfirm: () => void;
 		/** The query the form currently stands for, if complete. */
 		composed: string | undefined;
 		/** The active typed query while the form cannot represent it. */
@@ -151,6 +155,7 @@
 	});
 	const gridOptions = gridPickerOptions();
 	const blurb = $derived(GUIDED_TASKS.find((t) => t.id === form.task)?.blurb ?? '');
+	const issue = $derived(guidedIssue(form));
 
 	function pickTask(task: GuidedTask): void {
 		if (task === form.task) return;
@@ -212,7 +217,21 @@
 			{id}
 			type="text"
 			inputmode="decimal"
+			enterkeyhint="go"
+			onkeydown={(event) => {
+				if (event.key !== 'Enter' || event.isComposing) return;
+				event.preventDefault();
+				if (issue) {
+					document
+						.getElementById(fid(issue.field === 'durationAmount' ? 'duration' : issue.field))
+						?.focus();
+				} else if (composed) {
+					onconfirm();
+				}
+			}}
 			autocomplete="off"
+			aria-invalid={issue?.field === bindTo || undefined}
+			aria-describedby={issue?.field === bindTo ? fid('error') : undefined}
 			bind:value={form[bindTo]}
 			oninput={onchange}
 			class={fieldClass}
@@ -317,14 +336,40 @@
 		{#if form.task === 'units'}
 			{@render amountField(fid('amount'), 'Amount', 'amount')}
 			{@render unitSelect(fid('unit'), 'From', unitOptions, 'unitId')}
-			<div class="col-span-2">
-				{@render unitSelect(
-					fid('target'),
-					'To',
-					targetOptions,
-					'targetId',
-					'Every unit of this kind'
-				)}
+			<div class="col-span-2 flex min-w-0 items-end gap-2">
+				<div class="min-w-0 flex-1">
+					{@render unitSelect(
+						fid('target'),
+						'To',
+						targetOptions,
+						'targetId',
+						'Every unit of this kind'
+					)}
+				</div>
+				{#if form.targetId}
+					<button
+						type="button"
+						class="inline-flex h-[42px] items-center gap-1.5 rounded-lg border px-3 text-sm font-medium hover:bg-[var(--surface-2)]"
+						style="border-color:var(--border-input);color:var(--accent)"
+						title="Swap units and keep the amount"
+						aria-label="Swap units"
+						onclick={() => {
+							form = swapUnits(form);
+							onchange();
+						}}
+					>
+						<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+							<path
+								d="M3 7h17l-4-4m5 14H4l4 4"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+							/>
+						</svg>
+						Swap
+					</button>
+				{/if}
 			</div>
 		{:else if form.task === 'fuel'}
 			{@render amountField(fid('amount'), 'Amount', 'amount')}
@@ -401,8 +446,8 @@
 				Edit as text →
 			</button>
 		{:else}
-			<span class="truncate">
-				Fill in an amount{form.task === 'cost' ? ' and your price' : ''} to see the result.
+			<span id={fid('error')} style="color:var(--warn-fg)">
+				{issue?.message ?? 'Complete the fields to see the result.'}
 			</span>
 		{/if}
 	</div>

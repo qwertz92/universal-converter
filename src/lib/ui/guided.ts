@@ -19,6 +19,11 @@ import type {
 	ParseError,
 	Unit
 } from '#lib/conversion/types.js';
+import {
+	checkMagnitude,
+	MAX_INPUT_LENGTH,
+	normalizeNumberWithWarning
+} from '#lib/conversion/parser.js';
 import { canConvertWithinDimension } from '#lib/units/exact-conversions.js';
 
 export type GuidedTask = 'units' | 'fuel' | 'electricity' | 'power' | 'cost';
@@ -121,6 +126,12 @@ export function canChooseTarget(task: GuidedTask, from: Unit, target: Unit): boo
 	return false;
 }
 
+/** Reverse a selected unit pair, keeping the input exactly as typed. */
+export function swapUnits(form: GuidedState): GuidedState {
+	if (form.task !== 'units' || !form.targetId) return form;
+	return { ...form, unitId: form.targetId, targetId: form.unitId };
+}
+
 /** The text a unit is written as in a composed query. */
 export function unitToken(unit: Unit): string {
 	return unit.symbols[0] ?? unit.names[0];
@@ -150,13 +161,46 @@ export function composeFuelPick(q: ParsedQuery, fuel: Fuel, units: Unit[]): stri
 	return parts.join(' ');
 }
 
-/**
- * A typed amount the parser will accept: digits with one decimal separator,
- * a leading separator (".5") and an exponent ("1e3", as a shared link may
- * carry it).
- */
+/** Mirror the parser's whitespace and punctuation rules without rewriting the input. */
+function normalizedAmount(text: string, leading = false): string | undefined {
+	const raw = text.trim();
+	if (!raw || raw.length > MAX_INPUT_LENGTH) return;
+	const grouped = raw.replace(/\s+/g, ' ');
+	// Only the first number in a query may end in a dangling separator.
+	const token = leading ? grouped.replace(/(\d)[.,]$/, '$1') : grouped;
+	const { value } = normalizeNumberWithWarning(token);
+	if (/^[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(value)) return value;
+}
+
 export function isAmount(text: string): boolean {
-	return /^\s*[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:[eE][-+]?\d+)?\s*$/.test(text);
+	return normalizedAmount(text) !== undefined;
+}
+
+type GuidedNumber = 'amount' | 'durationAmount' | 'price';
+
+/** Report the first incomplete number in tab order, considering only visible fields. */
+export function guidedIssue(s: GuidedState): { field: GuidedNumber; message: string } | undefined {
+	function check(field: GuidedNumber, name: string) {
+		const raw = s[field].trim();
+		const value = normalizedAmount(raw, field === 'amount');
+		if (value !== undefined) {
+			if (field === 'price' && /[eE]/.test(raw)) {
+				return { field, message: 'Enter a plain decimal price, e.g. 0.01.' };
+			}
+			if (field !== 'amount' && raw.startsWith('-')) {
+				return { field, message: 'Enter a ' + name + ' of zero or more.' };
+			}
+			if (!checkMagnitude(value, raw)) return;
+		}
+		const message = s[field].trim()
+			? `Enter a valid ${name}, e.g. 1.5.`
+			: `Enter ${name === 'amount' ? 'an' : 'a'} ${name}.`;
+		return { field, message };
+	}
+	const amountIssue = check('amount', s.task === 'power' ? 'power value' : 'amount');
+	if (amountIssue) return amountIssue;
+	if (s.task === 'power') return check('durationAmount', 'duration');
+	if (s.task === 'cost') return check('price', 'price');
 }
 
 /** The engine's text entry point, injected so these helpers stay testable. */
@@ -224,7 +268,7 @@ export function priceablePerUnits(
  */
 export function composeQuery(s: GuidedState, units: Unit[], fuels: Fuel[]): string | undefined {
 	const unit = units.find((u) => u.id === s.unitId);
-	if (!unit || !isAmount(s.amount)) return undefined;
+	if (!unit || guidedIssue(s)) return undefined;
 	const amount = s.amount.trim();
 	const head = `${amount} ${unitToken(unit)}`;
 	const target = units.find((u) => u.id === s.targetId);
@@ -242,12 +286,12 @@ export function composeQuery(s: GuidedState, units: Unit[], fuels: Fuel[]): stri
 			return `${head} electricity`;
 		case 'power': {
 			const time = units.find((u) => u.id === s.durationUnitId);
-			if (!time || !isAmount(s.durationAmount)) return undefined;
+			if (!time) return undefined;
 			return `${head} for ${s.durationAmount.trim()} ${unitToken(time)}`;
 		}
 		case 'cost': {
 			const per = units.find((u) => u.id === s.perUnitId);
-			if (!per || !isAmount(s.price) || !s.currency.trim()) return undefined;
+			if (!per || !s.currency.trim()) return undefined;
 			const base = fuel ? `${head} ${fuel.names[0]}` : head;
 			return `${base} at ${s.price.trim()} ${s.currency.trim()}/${unitToken(per)}`;
 		}

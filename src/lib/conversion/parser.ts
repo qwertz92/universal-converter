@@ -48,7 +48,7 @@ const NUMERIC_MANTISSA = String.raw`[+-]?(?:\d+(?:[.,\s]+\d+)*|[.,]\d+)`;
 const NUMBER_RE = new RegExp(String.raw`^(${NUMERIC_MANTISSA}(?:[eE][+-]?\d+)?)`);
 
 /** Hard input-length guard (a query is a value + a unit + maybe a fuel). */
-const MAX_INPUT_LENGTH = 200;
+export const MAX_INPUT_LENGTH = 200;
 /** Magnitude guard: |value| must stay within 10^±30 (decimal exponent bound).
  *  Anything beyond is physically meaningless here and only inflates the
  *  decimal strings every downstream conversion has to carry (DoS guard). */
@@ -1059,7 +1059,7 @@ export function appendDurationClause(input: string, clause: string): string {
 }
 
 /** Reject values whose magnitude is outside the supported decimal range. */
-function checkMagnitude(value: string, rawNumber: string): ParseError | undefined {
+export function checkMagnitude(value: string, rawNumber: string): ParseError | undefined {
 	try {
 		const d = new Decimal(value);
 		const underflowed = d.isZero() && /[1-9]/.test(value.split(/[eE]/)[0]);

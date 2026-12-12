@@ -7,7 +7,8 @@
 	 * because a "Copy" word repeated on every row took room the value needed.
 	 * Both stay comfortably tappable on a phone.
 	 */
-	import { copyText } from '#lib/ui/clipboard.js';
+	import { beginCopy, copyText } from '#lib/ui/clipboard.js';
+	import { onDestroy, tick } from 'svelte';
 
 	let {
 		text,
@@ -23,17 +24,64 @@
 		iconOnly?: boolean;
 	} = $props();
 
-	let copied = $state(false);
+	let copiedText = $state<string>();
+	const copied = $derived(copiedText === text);
+	let manual = $state<string>();
+	let dialog = $state<HTMLDialogElement>();
+	let field = $state<HTMLTextAreaElement>();
 	let timer: ReturnType<typeof setTimeout> | undefined;
+	onDestroy(() => clearTimeout(timer));
 
-	async function doCopy() {
-		const ok = await copyText(text);
-		if (!ok) return;
-		copied = true;
-		if (timer) clearTimeout(timer);
-		timer = setTimeout(() => (copied = false), 1400);
+	async function doCopy(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
+		const button = event.currentTarget;
+		const requested = text;
+		const latest = beginCopy();
+		const stillCurrent = () =>
+			latest() && button.isConnected && requested === text && !button.closest('[inert]');
+		const ok = await copyText(requested, stillCurrent);
+		if (!stillCurrent()) return;
+		clearTimeout(timer);
+		if (ok) {
+			copiedText = requested;
+			timer = setTimeout(() => (copiedText = undefined), 1400);
+			return;
+		}
+		copiedText = undefined;
+		manual = requested;
+		await tick();
+		dialog?.showModal();
+		field?.select();
 	}
 </script>
+
+{#if manual !== undefined}
+	<dialog
+		bind:this={dialog}
+		aria-label="Copy manually"
+		onclose={() => (manual = undefined)}
+		class="m-auto w-md max-w-[90vw] rounded-xl border p-4 text-left text-sm font-normal whitespace-normal shadow-xl backdrop:bg-black/40"
+		style="background:var(--surface);border-color:var(--border);color:var(--text)"
+	>
+		<label class="block">
+			Automatic copy failed. Copy the selected text manually.
+			<textarea
+				bind:this={field}
+				readonly
+				rows={4}
+				value={manual}
+				class="mt-3 block w-full rounded-lg border p-2 text-base"
+				style="background:var(--surface-2);border-color:var(--border-input)"></textarea>
+		</label>
+		<button
+			type="button"
+			class="mt-3 min-h-11 rounded-lg px-4 font-medium"
+			style="background:var(--accent);color:var(--accent-contrast)"
+			onclick={() => dialog?.close()}
+		>
+			Close
+		</button>
+	</dialog>
+{/if}
 
 {#snippet copyIcon()}
 	<svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">

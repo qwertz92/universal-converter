@@ -28,8 +28,14 @@
 	import { appendDurationClause } from '#lib/conversion/parser.js';
 	import { resultContextLabel } from '#lib/ui/result-row.js';
 	import { debounce, searchFuels } from '#lib/ui/search.js';
-	import { buildQueryString, readUrlState, type ConverterUrlState } from '#lib/ui/query-state.js';
+	import {
+		buildQueryString,
+		readUrlState,
+		resultQuery,
+		type ConverterUrlState
+	} from '#lib/ui/query-state.js';
 	import { exportFilename, resultSetToCsv, resultSetToJson } from '#lib/ui/export.js';
+	import { cancelPendingCopy } from '#lib/ui/clipboard.js';
 	import {
 		clearRecent,
 		clearSaved,
@@ -56,6 +62,7 @@
 		composeFuelPick,
 		composeQuery,
 		defaultState,
+		guidedIssue,
 		stateFromQuery,
 		type GuidedState
 	} from '#lib/ui/guided.js';
@@ -117,7 +124,7 @@
 	let resultSet = $state<ConversionResultSet | null>(null);
 	let currentHistory = $state<HistoryEntry>();
 	let parseError = $state<ParseError | null>(null);
-	let textEdited = false;
+	let textEdited = $state(false);
 
 	let fuelPickQuery = $state('');
 
@@ -173,6 +180,7 @@
 	let appliedOptions: { basis: HeatingBasis; grid: string } | undefined;
 
 	function runConversion(text: string): HistoryEntry | undefined {
+		if (browser) cancelPendingCopy();
 		// Any conversion supersedes a keystroke still waiting in the debounce —
 		// otherwise the queued older text would overwrite this result.
 		debouncedRun.cancel();
@@ -221,13 +229,16 @@
 	// ---- guided mode ----------------------------------------------------------
 	/** Re-run after a form edit. Debounced, and it reads the form only when it
 	 *  fires, so it never sees a half-applied input event. */
-	let formEdited = false;
+	let formEdited = $state(false);
+	const incomplete = $derived(mode === 'guided' && !composed);
+	const pending = $derived(mode === 'guided' ? formEdited : textEdited);
 	function applyForm(): void {
 		if (mode !== 'guided') return;
-		if (!composed) return; // keep the last answer (dimmed) while a field is incomplete
 		formEdited = false;
 		pin = {};
-		queryText = composed;
+		// An incomplete form has no shareable query. Keep the unfinished
+		// fields in the form, never in the URL or export of a previous answer.
+		queryText = composed ?? '';
 		const entry = runConversion(queryText);
 		pushUrl();
 		// Record edits, leaving task tabs' worked examples out of recent history.
@@ -243,6 +254,7 @@
 
 	/** A form edit by the reader: what was held is no longer what they want. */
 	function onFormChange(): void {
+		rememberSoon.cancel();
 		heldText = undefined;
 		formEdited = true;
 		applyGuided();
@@ -274,9 +286,19 @@
 			return;
 		}
 		const text = effectiveQuery(queryText).text;
+		if (!text) {
+			// Preserve an unfinished form. Clearing a text query should leave
+			// a blank amount, not introduce a new worked example.
+			if (composed) form = { ...form, amount: '' };
+			mode = 'guided';
+			runConversion('');
+			pushUrl();
+			return;
+		}
 		const state = guidedState(text);
 		heldText = state || !text ? undefined : text;
-		form = state ?? defaultState(DEFAULT_TASK);
+		// Keep the exact spelling of a number (e.g. "25.") on an unchanged round trip.
+		if (!state || text !== composed) form = state ?? defaultState(DEFAULT_TASK);
 		mode = 'guided';
 		if (heldText !== undefined) {
 			// Flush a newer typed edit without replacing it with the example below.
@@ -316,13 +338,9 @@
 	 * to the query text. Writing it into the query — rather than into hidden
 	 * component state — keeps it visible, editable and shareable.
 	 */
-	function appendClause(clause: string): void {
+	function appendClause(clause: string): string | undefined {
 		const text = mode === 'guided' && formEdited ? composed : effectiveQuery(queryText).text;
 		if (!text) return;
-		if (mode === 'guided' && formEdited) pin = {};
-		applyGuided.cancel();
-		rememberSoon.cancel();
-		heldText = undefined;
 		// Materialize the pinned unit before appending: "5 for 24 h" is not a
 		// bare number, so a pin would no longer supply the source unit.
 		const pending = engine().convertText(text, { basis, ...gridParts(grid) });
@@ -331,7 +349,17 @@
 			pending.groups.some((group) =>
 				group.results.some((result) => result.missing?.includes('time'))
 			);
-		queryText = needsTime ? appendDurationClause(text, clause) : text;
+		const next = needsTime ? appendDurationClause(text, clause) : text;
+		const parsed = engine().parse(next);
+		if (!parsed.ok) return parsed.error.message;
+		if (parsed.query.dimension === 'energy' && Number(parsed.query.time?.value) === 0) {
+			return 'Average power needs a duration greater than zero.';
+		}
+		if (mode === 'guided' && formEdited) pin = {};
+		applyGuided.cancel();
+		rememberSoon.cancel();
+		heldText = undefined;
+		queryText = next;
 		openQuery(queryText);
 		remember(runConversion(queryText));
 		pushUrl();
@@ -448,7 +476,15 @@
 	function submit(): void {
 		remember(runConversion(queryText));
 		pushUrl();
-		revealResults();
+		if (queryText.trim()) void revealResults(true);
+	}
+
+	function confirmForm(): void {
+		applyGuided.cancel();
+		if (formEdited) applyForm();
+		rememberSoon.cancel();
+		remember(currentHistory);
+		void revealResults(true);
 	}
 
 	/**
@@ -464,12 +500,14 @@
 		if (!resultsEl) return;
 		if (moveFocus) resultsEl.focus({ preventScroll: true });
 		const top = resultsEl.getBoundingClientRect().top;
-		if (top >= 0 && top < window.innerHeight - 160) return;
+		const margin = parseFloat(getComputedStyle(resultsEl).scrollMarginTop);
+		if (top >= margin && top < window.innerHeight - 160) return;
 		const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 		resultsEl.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
 	}
 
 	function onInput(): void {
+		rememberSoon.cancel();
 		textEdited = true;
 		debouncedRun(queryText);
 	}
@@ -569,6 +607,8 @@
 
 	/** One short sentence for the screen-reader status line. */
 	const resultSummary = $derived.by(() => {
+		if (incomplete) return guidedIssue(form)?.message ?? '';
+		if (pending) return '';
 		if (parseError) return parseError.message;
 		if (!resultSet) return '';
 		const rows = resultSet.groups.flatMap((g) => g.results);
@@ -645,15 +685,11 @@
 		downloadFile(resultSetToCsv(resultSet), exportFilename(resultSet, 'csv'), 'text/csv');
 	}
 
-	// Use the query that produced the displayed result, including pinned units.
-	// resolve() supplies the endpoint path. Its route type cannot include search params.
-	const apiHref = $derived(
-		`${resolve('api/convert')}${buildQueryString({
-			q: resultSet?.input.original_input ?? queryText,
-			basis,
-			...gridParts(grid)
-		})}`
-	);
+	// The address bar can lag an edit, carry unrelated parameters or omit
+	// the worked example entirely. Both links use the completed calculation.
+	const resultSearch = $derived(currentHistory ? resultQuery(currentHistory) : '');
+	const apiHref = $derived(`${resolve('api/convert')}${resultSearch}`);
+	const shareHref = $derived(`${page.url.origin}${resolve('convert')}${resultSearch}`);
 </script>
 
 <svelte:head>
@@ -741,7 +777,10 @@
 	     own input is expected (web.dev/articles/cls excludes shifts within 500 ms
 	     of input); empty space is paid on every visit. flow-root keeps the task
 	     strip's negative margin inside this box. -->
-	<div class="flow-root">
+	<!-- An edit made before hydration changes the native field alone, leaving
+	     the prerendered example available for download as if it were current. -->
+	<fieldset class="flow-root min-w-0" disabled={!settled}>
+		<legend class="sr-only">Conversion inputs</legend>
 		{#if mode === 'guided'}
 			<GuidedForm
 				bind:form
@@ -750,6 +789,7 @@
 				{units}
 				{fuels}
 				onchange={onFormChange}
+				onconfirm={confirmForm}
 				{composed}
 				held={heldText}
 				onedittext={() => setMode('text')}
@@ -773,10 +813,10 @@
 				<QuickExamples onpick={useExample} />
 			</div>
 		{/if}
-	</div>
+	</fieldset>
 
 	<!-- Fuel context prompt (rulebook §C.8: "pick a material") -->
-	{#if needsFuel}
+	{#if needsFuel && !pending && !incomplete}
 		<div
 			class="rounded-[var(--radius-card)] border p-4"
 			style="border-color:var(--border);background:var(--surface)"
@@ -816,7 +856,9 @@
 			     ?region=&year= into the shared URL. -->
 			<div class="mt-2"><GridPicker bind:value={grid} id="uc-grid-inline" /></div>
 		{:else if result === controlOwner.time}
-			<div class="mt-2"><DurationPrompt {units} onapply={appendClause} id="uc-duration" /></div>
+			{#key resultSet?.input.original_input}
+				<div class="mt-2"><DurationPrompt {units} onapply={appendClause} id="uc-duration" /></div>
+			{/key}
 		{/if}
 	{/snippet}
 
@@ -838,20 +880,25 @@
 		on the plain entry path. Reserving the space costs nothing when a result
 		is present, because a result is always taller than the box.
 	-->
-	<!-- Dimmed, not cleared, while a guided field is incomplete: emptying the
-	     area on every half-typed amount would collapse and re-grow the page. -->
+	<!-- Keep the layout stable during the debounce, but do not let a stale
+	     answer be copied, downloaded or used to change the current input. -->
 	<div
 		bind:this={resultsEl}
 		tabindex="-1"
 		role="region"
 		aria-label="Conversion results"
 		class="min-h-[7.5rem] scroll-mt-20 transition-opacity"
-		style={mode === 'guided' && !composed ? 'opacity:0.45' : undefined}
-		aria-busy={mode === 'guided' && !composed}
+		style={incomplete ? 'opacity:0.45' : undefined}
+		inert={pending || incomplete}
+		aria-busy={pending}
 	>
 		{#if parseError}
 			<ParseErrorNote error={parseError} onpick={onErrorPick} />
 		{:else if resultSet}
+			<div class="mb-2 flex items-center justify-between gap-2">
+				<h2 class="text-base font-semibold">Results</h2>
+				<CopyButton text={shareHref} label="Copy link" copiedLabel="Link copied" />
+			</div>
 			<ResultSet
 				{resultSet}
 				contextControl={gridControl}
@@ -894,7 +941,7 @@
 				</a>
 				<!-- eslint-enable svelte/no-navigation-without-resolve -->
 			</div>
-		{:else if settled}
+		{:else if settled && !incomplete}
 			<div
 				class="rounded-[var(--radius-card)] border border-dashed p-8 text-center"
 				style="border-color:var(--border)"
@@ -921,7 +968,7 @@
 	<HistoryPanel
 		{recent}
 		{saved}
-		current={currentHistory}
+		current={pending || incomplete ? undefined : currentHistory}
 		onrun={runSaved}
 		onsave={(q) => (saved = saveQuery(store, q))}
 		onunsave={(q) => (saved = unsaveQuery(store, q))}
