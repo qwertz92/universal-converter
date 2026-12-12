@@ -6,6 +6,7 @@
  */
 
 import type { HeatingBasis } from '#lib/conversion/types.js';
+import type { HistoryEntry } from './history.js';
 
 export interface ConverterUrlState {
 	q: string;
@@ -46,7 +47,12 @@ export function readUrlState(
 	return { q, basis, region, year };
 }
 
-/** Build a query-string (without leading '?') for the given state. */
+/** Share exactly the executed query, with pins expanded and only its relevant settings. */
+export function resultQuery(entry: HistoryEntry): string {
+	return buildQueryString({ q: entry.query, basis: entry.basis ?? 'lhv', ...entry.grid });
+}
+
+/** Build a query string with a leading '?' or an empty string. */
 export function buildQueryString(state: ConverterUrlState): string {
 	const params = new URLSearchParams();
 	if (state.q.trim()) params.set('q', state.q.trim());

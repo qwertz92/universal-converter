@@ -28,7 +28,12 @@
 	import { appendDurationClause } from '#lib/conversion/parser.js';
 	import { resultContextLabel } from '#lib/ui/result-row.js';
 	import { debounce, searchFuels } from '#lib/ui/search.js';
-	import { buildQueryString, readUrlState, type ConverterUrlState } from '#lib/ui/query-state.js';
+	import {
+		buildQueryString,
+		readUrlState,
+		resultQuery,
+		type ConverterUrlState
+	} from '#lib/ui/query-state.js';
 	import { exportFilename, resultSetToCsv, resultSetToJson } from '#lib/ui/export.js';
 	import {
 		clearRecent,
@@ -671,15 +676,11 @@
 		downloadFile(resultSetToCsv(resultSet), exportFilename(resultSet, 'csv'), 'text/csv');
 	}
 
-	// Use the query that produced the displayed result, including pinned units.
-	// resolve() supplies the endpoint path. Its route type cannot include search params.
-	const apiHref = $derived(
-		`${resolve('api/convert')}${buildQueryString({
-			q: resultSet?.input.original_input ?? queryText,
-			basis,
-			...gridParts(grid)
-		})}`
-	);
+	// The address bar can lag an edit, carry unrelated parameters or omit
+	// the worked example entirely. Both links use the completed calculation.
+	const resultSearch = $derived(currentHistory ? resultQuery(currentHistory) : '');
+	const apiHref = $derived(`${resolve('api/convert')}${resultSearch}`);
+	const shareHref = $derived(`${page.url.origin}${resolve('convert')}${resultSearch}`);
 </script>
 
 <svelte:head>
@@ -880,6 +881,10 @@
 		{#if parseError}
 			<ParseErrorNote error={parseError} onpick={onErrorPick} />
 		{:else if resultSet}
+			<div class="mb-2 flex items-center justify-between gap-2">
+				<h2 class="text-base font-semibold">Results</h2>
+				<CopyButton text={shareHref} label="Copy link" copiedLabel="Link copied" />
+			</div>
 			<ResultSet
 				{resultSet}
 				contextControl={gridControl}
