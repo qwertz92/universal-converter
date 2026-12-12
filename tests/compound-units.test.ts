@@ -57,3 +57,13 @@ describe('compound unit conversions', () => {
 		expect(convertWithinDimension(value, unit, unit)).toBe(value);
 	});
 });
+
+it('preserves digits beyond the usual working precision in a terminating conversion', () => {
+	expect(
+		convertWithinDimension(
+			'1.0000000000000000000000000000000000000005',
+			getUnit('kilowatt_hour'),
+			getUnit('watt_hour')
+		)
+	).toBe('1000.0000000000000000000000000000000000005');
+});

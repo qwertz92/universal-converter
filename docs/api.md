@@ -59,7 +59,9 @@ Each `ConversionResult` carries:
 
 - `value` — display string (may carry a `~` marker; `null` for value-less
   states like `context_required`);
-- `raw` — full-precision decimal **string** (use this for computation);
+- `raw` — decimal **string** before display rounding. Repeating decimals
+  have finite working precision (normally 40 significant digits). Long inputs
+  use up to 256 significant digits for direct unit scaling;
 - `unit_id`, `unit_label`, `category`;
 - `exactness` — one of `exact`, `standard_definition`, `source_based`,
   `estimated`, `region_year_specific`, `user_assumption`, `context_required`,

@@ -13,6 +13,16 @@ import type { Unit } from '#lib/conversion/types.js';
 // Generous working precision; display rounding happens later (rulebook §C.7).
 Decimal.set({ precision: 40 });
 
+// Queries can contain up to 200 characters. Leave room for unit factors
+// when a long decimal would otherwise lose significant digits during scaling.
+// Keep this local so the normal precision of the contextual pipelines is stable.
+const ExtendedDecimal = Decimal.clone({ precision: 256 });
+
+function scaleAmount(value: string): Decimal {
+	const amount = new Decimal(value);
+	return amount.sd() > 24 ? new ExtendedDecimal(value) : amount;
+}
+
 type EmissionIntensityGroup = `${'co2' | 'co2e'}_per_${'energy' | 'mass' | 'volume'}`;
 
 const EMISSION_INTENSITY_GROUPS = new Map<string, EmissionIntensityGroup>([
@@ -46,7 +56,7 @@ export function convertWithinDimension(value: string, from: Unit, to: Unit): str
 	if (!canConvertWithinDimension(from, to)) {
 		throw new Error(`convertWithinDimension: incompatible units ${from.id} -> ${to.id}`);
 	}
-	const amount = new Decimal(value);
+	const amount = scaleAmount(value);
 	if (from.to_base_factor === to.to_base_factor) return amount.toFixed();
 	// Dividing the factors first can round a repeating ratio before it cancels.
 	return amount.times(from.to_base_factor).div(to.to_base_factor).toFixed();
@@ -54,10 +64,10 @@ export function convertWithinDimension(value: string, from: Unit, to: Unit): str
 
 /** Convert a value to the unit's base (multiply by to_base_factor). */
 export function toBaseValue(value: string, unit: Unit): string {
-	return new Decimal(value).times(new Decimal(unit.to_base_factor)).toFixed();
+	return scaleAmount(value).times(unit.to_base_factor).toFixed();
 }
 
 /** Convert a base-unit value into `unit` (divide by to_base_factor). */
 export function fromBaseValue(baseValue: string, unit: Unit): string {
-	return new Decimal(baseValue).div(new Decimal(unit.to_base_factor)).toFixed();
+	return scaleAmount(baseValue).div(unit.to_base_factor).toFixed();
 }
