@@ -93,9 +93,38 @@ describe('explicit durations', () => {
 			message: expect.stringContaining('energy divided by time')
 		});
 	});
+
+	it.each(['1 kg × 3 h', '1 L diesel for 3 h', '1 kg to g for 3 h'])(
+		'refuses a duration on an unsupported dimension in "%s"',
+		(query) => {
+			expect(error(query)).toMatchObject({
+				kind: 'unsupported_value',
+				message: expect.stringContaining('Durations apply to power or energy')
+			});
+		}
+	);
+
+	it.each([
+		['5 kW × 3 h to kWh', 'kilowatt_hour', '15'],
+		['6 kWh to kW over 3 h', 'kilowatt', '2']
+	])('answers "%s" using the duration', (query, unitId, raw) => {
+		const out = result(query);
+		expect(out.groups.flatMap((group) => group.results)).toContainEqual(
+			expect.objectContaining({ unit_id: unitId, raw, is_target: true, exactness: 'exact' })
+		);
+	});
 });
 
 describe('numeric context', () => {
+	it.each([
+		['5 kW for 3', 'no_unit', 'Give a time unit'],
+		['5 kW for 3 kWh', 'unsupported_value', 'is not a time unit'],
+		['1 kWh at COP', 'missing_value', 'Give a COP value'],
+		['1 kWh at EUR/kWh', 'missing_value', 'Give a price amount']
+	])('identifies incomplete context in "%s"', (query, kind, message) => {
+		expect(error(query)).toMatchObject({ kind, message: expect.stringContaining(message) });
+	});
+
 	it.each([
 		'1 2 kWh',
 		'1,,2 kWh',
@@ -176,6 +205,13 @@ describe('price labels', () => {
 		);
 	});
 
+	it('preserves a currency symbol followed by letters', () => {
+		const rows = result('1 kWh at 25 €ct/kWh').groups.flatMap((group) => group.results);
+		expect(rows).toContainEqual(
+			expect.objectContaining({ category: 'cost', unit_label: '€ct', raw: '25' })
+		);
+	});
+
 	it('offers both gallons for a price per gallon', () => {
 		expect(error('5 L at 5 EUR/gallon')).toMatchObject({
 			kind: 'ambiguous_unit',
@@ -185,5 +221,34 @@ describe('price labels', () => {
 				expect.objectContaining({ unit_id: 'imperial_gallon' })
 			]
 		});
+	});
+
+	it.each(['1 kWh at 5 COP/kWh', '1 kWh at 5 COP / kWh'])(
+		'reads COP as currency in "%s"',
+		(query) => {
+			const rows = result(query).groups.flatMap((group) => group.results);
+			expect(rows).toContainEqual(
+				expect.objectContaining({ category: 'cost', unit_label: 'COP', raw: '5' })
+			);
+			expect(rows).not.toContainEqual(expect.objectContaining({ category: 'delivered' }));
+		}
+	);
+
+	it('keeps a COP price and a separate COP efficiency', () => {
+		const rows = result('1 kWh at 5 COP / kWh at 3 COP').groups.flatMap((group) => group.results);
+		expect(rows).toContainEqual(
+			expect.objectContaining({ category: 'cost', unit_label: 'COP', raw: '5' })
+		);
+		expect(rows).toContainEqual(
+			expect.objectContaining({ category: 'delivered', unit_label: 'kWh', raw: '3' })
+		);
+	});
+
+	it('keeps a bare COP as an efficiency', () => {
+		const rows = result('1 kWh at 3 COP').groups.flatMap((group) => group.results);
+		expect(rows).toContainEqual(
+			expect.objectContaining({ category: 'delivered', unit_label: 'kWh', raw: '3' })
+		);
+		expect(rows).not.toContainEqual(expect.objectContaining({ category: 'cost' }));
 	});
 });

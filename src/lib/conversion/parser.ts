@@ -561,17 +561,22 @@ export function parseQuery(text: string, units: UnitRegistry, fuels: FuelRegistr
 	return err(unknownUnitError(unitWords.join(' '), unitWords[0], units));
 
 	function parsedUnit(match: Extract<UnitMatch, { kind: 'match' }>, fuelId?: string): ParseResult {
-		if (
-			match.unit.dimension === 'energy' &&
-			durationOperator !== undefined &&
-			MULTIPLICATION_WORDS.has(durationOperator)
-		) {
-			return err({
-				kind: 'unsupported_value',
-				message:
-					'Average power is energy divided by time. Use a duration such as "6 kWh over 3 h to kW".',
-				token: durationOperator
-			});
+		if (durationOperator !== undefined && match.unit.dimension !== 'power') {
+			if (match.unit.dimension !== 'energy') {
+				return err({
+					kind: 'unsupported_value',
+					message: 'Durations apply to power or energy inputs, e.g. "5 kW for 3 h".',
+					token: durationOperator
+				});
+			}
+			if (MULTIPLICATION_WORDS.has(durationOperator)) {
+				return err({
+					kind: 'unsupported_value',
+					message:
+						'Average power is energy divided by time. Use a duration such as "6 kWh over 3 h to kW".',
+					token: durationOperator
+				});
+			}
 		}
 		return ok({
 			value,
@@ -660,7 +665,18 @@ function peelEfficiency(
 	const pct = text.match(PERCENT_EFFICIENCY_RE);
 	const cop = text.match(COP_BEFORE_RE) ?? text.match(COP_AFTER_RE);
 	const hit = pct ?? cop;
-	if (!hit) return undefined;
+	if (!hit) {
+		if (/(?:^|\s)(?:at|@|with)\s+(?:an?\s+)?s?cop$/i.test(text)) {
+			return {
+				error: {
+					kind: 'missing_value',
+					message: 'Give a COP value, e.g. "100 kWh at 3 COP".',
+					token: 'COP'
+				}
+			};
+		}
+		return undefined;
+	}
 
 	// The number must be a whole token, not the tail of one. `100 kWh at 1e5 COP`
 	// matched the "5" of "1e5" and left "at 1e" behind, which was then reported
@@ -712,8 +728,9 @@ const COP_BEFORE_RE = new RegExp(
 	String.raw`\s*(?:at|@|with)?\s*(?:an?\s+)?\bs?cop\s*(?:of\s*)?(${NUMERIC_MANTISSA})(?![\w.,+-])`,
 	'i'
 );
+// COP followed by a slash names a price in Colombian pesos per unit.
 const COP_AFTER_RE = new RegExp(
-	String.raw`\s*(?:at|@|with)?\s*(${NUMERIC_MANTISSA})\s*s?cop\b`,
+	String.raw`\s*(?:at|@|with)?\s*(${NUMERIC_MANTISSA})\s*s?cop\b(?!\s*/)`,
 	'i'
 );
 
@@ -741,13 +758,13 @@ function peelPrice(
 
 		// "0.32 EUR/kWh" / "0,32 €/kWh" / "1.75€ / L" — the slash is required, so
 		// "at 3 kWh" is not mistaken for a price.
-		const m = tail.match(/^([+-]?[\d.,\s]+?)\s*([^\s\d/]+)\s*\/\s*(.+)$/);
+		const m = tail.match(/^([+-]?[\d.,\s]+?)?\s*([^\s\d/]+)\s*\/\s*(.+)$/);
 		if (!m) continue;
 		const [, rawAmount, currency, perUnit] = m;
 
-		// Currency labels can be names, codes or symbols, including "zł" and "US$".
+		// Currency labels can be names, codes or symbols, including "zł", "US$" and "€ct".
 		// Other non-digit tokens, such as a percentage, are not money.
-		if (!/^(?:\p{L}+[.]?\p{Sc}?|\p{Sc})$/u.test(currency)) {
+		if (!/^(?:\p{L}+[.]?\p{Sc}?|\p{Sc}\p{L}*)$/u.test(currency)) {
 			return {
 				error: {
 					kind: 'unsupported_value',
@@ -798,7 +815,16 @@ function peelPrice(
 
 		// The normalizer preserves malformed grouping verbatim, so validate the
 		// normalized amount before passing it to Decimal.
-		const rawTrimmed = rawAmount.trim();
+		const rawTrimmed = rawAmount?.trim();
+		if (!rawTrimmed) {
+			return {
+				error: {
+					kind: 'missing_value',
+					message: `Give a price amount, e.g. "0.32 ${currency}/${perUnit.trim()}".`,
+					token: tail
+				}
+			};
+		}
 
 		// normalizeNumberWithWarning, not normalizeNumber: the thousands-separator
 		// reading of "1,500" is a guess, and swallowing the warning here would bill
@@ -808,8 +834,8 @@ function peelPrice(
 			return {
 				error: {
 					kind: 'unsupported_value',
-					message: `"${rawAmount.trim()}" is not a price I can read. Use a plain number, e.g. "0.32 ${currency}/${perUnit.trim()}".`,
-					token: rawAmount.trim()
+					message: `"${rawTrimmed}" is not a price I can read. Use a plain number, e.g. "0.32 ${currency}/${perUnit.trim()}".`,
+					token: rawTrimmed
 				}
 			};
 		}
@@ -817,12 +843,12 @@ function peelPrice(
 			return {
 				error: {
 					kind: 'unsupported_value',
-					message: `A price cannot be negative (got ${rawAmount.trim()}).`,
-					token: rawAmount.trim()
+					message: `A price cannot be negative (got ${rawTrimmed}).`,
+					token: rawTrimmed
 				}
 			};
 		}
-		const magnitude = checkMagnitude(amount, rawAmount.trim());
+		const magnitude = checkMagnitude(amount, rawTrimmed);
 		if (magnitude) return { error: magnitude };
 
 		return {
@@ -887,10 +913,28 @@ function parseDuration(
 			text = text.slice(numMatch[0].length).trim();
 		}
 	}
-	if (text === '') return undefined;
+	if (text === '') {
+		return {
+			error: {
+				kind: 'no_unit',
+				message: 'Give a time unit for the duration, e.g. "3 h".',
+				token: rawValue
+			}
+		};
+	}
 
 	const match = units.resolve(text);
-	if (match.kind !== 'match' || match.unit.dimension !== 'time') return undefined;
+	if (match.kind !== 'match') return undefined;
+	if (match.unit.dimension !== 'time') {
+		if (rawValue === undefined) return undefined;
+		return {
+			error: {
+				kind: 'unsupported_value',
+				message: `"${text}" is not a time unit. Give a duration such as "3 h".`,
+				token: text
+			}
+		};
+	}
 	if (value === undefined || rawValue === undefined) {
 		return {
 			error: {
