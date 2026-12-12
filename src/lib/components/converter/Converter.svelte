@@ -492,7 +492,8 @@
 		if (!resultsEl) return;
 		if (moveFocus) resultsEl.focus({ preventScroll: true });
 		const top = resultsEl.getBoundingClientRect().top;
-		if (top >= 0 && top < window.innerHeight - 160) return;
+		const margin = parseFloat(getComputedStyle(resultsEl).scrollMarginTop);
+		if (top >= margin && top < window.innerHeight - 160) return;
 		const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 		resultsEl.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
 	}
