@@ -61,7 +61,7 @@ export function keyFigures(rs: ConversionResultSet, inputDimension: Dimension): 
 			for (const metric of ['co2', 'co2e'] as const) {
 				// An emission input ("10 kg CO2e") would only be restated.
 				if (inputDimension === `emission_mass_${metric}`) continue;
-				const row = rows.find((r) => r.unit_id === `kilogram_${metric}`);
+				const row = rows.find((r) => r.unit_id === `kilogram_${metric}` && !r.biogenic);
 				if (row) out.push({ label: metric === 'co2' ? 'CO₂' : 'CO₂e', row });
 			}
 			continue;

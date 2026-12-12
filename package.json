@@ -1,7 +1,7 @@
 {
 	"name": "universal-converter",
 	"private": true,
-	"version": "0.6.0",
+	"version": "0.6.1",
 	"type": "module",
 	"engines": {
 		"node": ">=22.17"
@@ -11,9 +11,9 @@
 		"build": "wrangler types --check && vite build",
 		"preview": "wrangler pages dev .svelte-kit/cloudflare --port 4173",
 		"prepare": "svelte-kit sync || echo ''",
-		"check": "wrangler types --check && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+		"check": "wrangler types --check && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
-		"lint": "prettier --check . && eslint . && oxlint -c oxlint.config.ts",
+		"lint": "prettier --check . && eslint . --max-warnings 0 && oxlint -c oxlint.config.ts --deny-warnings",
 		"format": "prettier --write .",
 		"test": "vitest --run",
 		"test:watch": "vitest",

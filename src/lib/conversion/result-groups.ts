@@ -65,6 +65,11 @@ export class ResultSetBuilder {
 		return this;
 	}
 
+	/** A different basis may be shown alongside this gap, but cannot answer it. */
+	get missingEnergyBasis(): ConversionResult | undefined {
+		return this.buckets.get('energy')?.find((r) => r.basis && r.missing?.includes('heating_value'));
+	}
+
 	/** Whether any collected result already carries a value in this unit. Used to
 	 *  decide whether an explicitly requested target still has to be produced. */
 	hasValueFor(unitId: string): boolean {

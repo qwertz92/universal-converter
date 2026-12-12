@@ -355,6 +355,12 @@ export interface ConversionResult {
 	 * factor if one was used. The explanation names both when applicable.
 	 */
 	basis?: HeatingBasis;
+	/** Source coverage for an emissions factor, including its reporting year. */
+	scope?: EmissionFactor['scope'];
+	region?: string;
+	year?: number;
+	/** Biogenic CO2 is reported separately, outside the main inventory scopes. */
+	biogenic?: boolean;
 	assumptions: Assumption[];
 	warnings: Warning[];
 	source_refs: SourceRef[];
@@ -371,6 +377,7 @@ export interface ConversionResult {
 
 /** A clearly-labeled illustrative example (never a default) — rulebook §C.6. */
 export interface IllustrativeExample {
+	uncertainty?: string;
 	label: string;
 	value: string;
 	unit_label: string;
@@ -438,6 +445,8 @@ export interface ConversionResultSet {
 		unit_label: string;
 		fuel_id?: string;
 		fuel_label?: string;
+		/** Explicit elapsed time for an answer relating power to energy. */
+		duration?: string;
 		original_input?: string;
 	};
 	/** Echo of an explicitly requested target unit (`5 kWh to MJ`), when given. */

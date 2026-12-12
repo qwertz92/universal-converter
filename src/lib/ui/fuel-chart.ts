@@ -19,6 +19,7 @@
  */
 
 import Decimal from 'decimal.js';
+import { isElectricity } from '#lib/fuels/fuel-types.js';
 import { combineExactness } from '#lib/conversion/precision.js';
 import { formatValue } from '#lib/formatting/numbers.js';
 import { allEmissionFactors, allFuels, engine } from '#lib/ui/engine.js';
@@ -187,8 +188,8 @@ function energyPerKg(fuel: Fuel, p: Probe | undefined): Outcome {
 
 function co2ePerKwh(fuel: Fuel, p: Probe | undefined, factors: readonly EmissionFactor[]): Outcome {
 	if (!p) return { reason: REASON.unresolved };
-	// Grid electricity: the engine itself says what it still needs.
-	if (p.emissions.some((r) => r.missing?.includes('region'))) return { reason: REASON.gridMix };
+	// The chart probes a kilogram, which is not a valid grid electricity input.
+	if (isElectricity(fuel)) return { reason: REASON.gridMix };
 	const kwh = positive(p.energy?.raw);
 	if (!p.energy || !kwh) return { reason: REASON.noLhv };
 

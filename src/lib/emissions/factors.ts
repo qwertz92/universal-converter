@@ -16,6 +16,7 @@
  */
 
 import Decimal from 'decimal.js';
+import { scaleAmount } from '#lib/units/exact-conversions.js';
 import type { EmissionFactor } from '#lib/conversion/types.js';
 
 Decimal.set({ precision: 40 });
@@ -131,9 +132,10 @@ export interface AppliedFactor {
 export function applyFactor(factor: EmissionFactor, amountBase: string): AppliedFactor | undefined {
 	const spec = specForUnit(factor.unit);
 	if (!spec) return undefined;
-	const inputInFactorBasis = spec.inputUnitToFactorBasis(new Decimal(amountBase));
-	const massInFactorUnit = inputInFactorBasis.times(new Decimal(factor.value));
-	const massKg = massInFactorUnit.times(spec.outputMassScaleToKg).toFixed();
+	// All scales are linear. Multiply before dividing J by J/kWh to avoid
+	// rounding a repeating intermediate quotient that the factor cancels.
+	const weighted = scaleAmount(amountBase, factor.value).times(factor.value);
+	const massKg = spec.inputUnitToFactorBasis(weighted).times(spec.outputMassScaleToKg).toFixed();
 	return { massKg, factor, displayUnit: spec.displayUnit, inputKind: spec.inputKind };
 }
 

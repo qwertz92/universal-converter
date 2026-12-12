@@ -12,6 +12,7 @@
  */
 
 import type { ConversionResultSet } from '#lib/conversion/types.js';
+import { factorNote, resultContextLabel } from '#lib/ui/result-row.js';
 
 const META_KEYS = new Set(['assumptions', 'warnings', 'sources', 'formula']);
 
@@ -43,6 +44,13 @@ export function resultSetToCsv(rs: ConversionResultSet): string {
 	for (const group of rs.groups) {
 		if (META_KEYS.has(group.key)) continue;
 		for (const r of group.results) {
+			const note = [
+				resultContextLabel(r, r.category === 'emissions'),
+				factorNote(r),
+				r.category !== 'emissions' && r.value === null ? r.explanation : undefined
+			]
+				.filter(Boolean)
+				.join(' · ');
 			rows.push(
 				[
 					csvField(group.title),
@@ -54,9 +62,7 @@ export function resultSetToCsv(rs: ConversionResultSet): string {
 					csvField(r.exactness),
 					csvField(r.basis ?? ''),
 					csvField(r.source_refs.join(' ')),
-					csvField(
-						r.value === null || (r.category === 'emissions' && r.basis) ? (r.explanation ?? '') : ''
-					)
+					csvField(note)
 				].join(',')
 			);
 		}

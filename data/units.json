@@ -1,5 +1,5 @@
 {
-	"$comment": "Unit catalog for Universal Converter v0.1. DEFINITIONAL data only. to_base_factor is an EXACT decimal STRING; multiply a value by it to reach the dimension base unit (energy=J, power=W, mass=kg, volume=m^3, time=s). exactness: 'exact' for SI identities, 'standard_definition' for convention-defined units. Pseudo-dimension units (energy_density_*, emission_mass_*, emission_intensity) exist for result DISPLAY and carry to_base_factor '1' (no cross-dimension bridging is done via these factors). Envelope: { $comment, units: [...] }. See src/lib/data/schemas.ts for the contract.",
+	"$comment": "Unit catalog for Universal Converter v0.1. DEFINITIONAL data only. to_base_factor is an EXACT decimal STRING; multiply a value by it to reach the unit's base. See docs/data-model.md for the bases, including the separate bases by metric and denominator for emission_intensity. exactness: 'exact' for SI identities, 'standard_definition' for convention-defined units. Envelope: { $comment, units: [...] }. See src/lib/data/schemas.ts for the contract.",
 	"units": [
 		{
 			"id": "millijoule",
@@ -587,7 +587,7 @@
 			"is_exact": true,
 			"exactness": "exact",
 			"system": "SI",
-			"notes": "The SI base unit of volume used throughout this converter. For natural gas specifically, a plain m³ is treated as a 'normal cubic metre' (Nm³) — measured at a stated reference temperature and pressure.",
+			"notes": "The SI base unit of volume used throughout this converter. For gases, the amount in a cubic metre depends on temperature and pressure. The DESNZ natural gas factors do not specify either reference condition.",
 			"source_refs": ["nist-sp811"]
 		},
 		{
@@ -613,7 +613,7 @@
 			"is_exact": true,
 			"exactness": "exact",
 			"system": "US",
-			"notes": "A US liquid gallon equals 231 cubic inches, or exactly 0.003 785 411 784 m³ — about 20% smaller than the imperial gallon. The bare word 'gallon' is ambiguous, so this tool defaults to the US gallon and labels it as such.",
+			"notes": "A US liquid gallon equals 231 cubic inches, or exactly 0.003 785 411 784 m³ — about 20% smaller than the imperial gallon. The bare word 'gallon' is ambiguous, so this tool asks you to choose the US or imperial gallon.",
 			"source_refs": ["nist-sp811"]
 		},
 		{
@@ -787,11 +787,11 @@
 			"symbols": ["MJ/kg"],
 			"names": ["megajoule per kilogram"],
 			"aliases": ["mj/kg", "mj per kg"],
-			"to_base_factor": "1",
+			"to_base_factor": "1000000",
 			"is_exact": true,
 			"exactness": "exact",
 			"system": "display",
-			"notes": "Used to display energy-per-mass results (energy density by weight). This unit is for showing results only — it is not used to convert between other kinds of quantities.",
+			"notes": "An energy-per-mass unit used for mass-based heating values. 1 MJ/kg = 1,000,000 J/kg.",
 			"source_refs": ["spec-conversion-rules"]
 		},
 		{
@@ -800,7 +800,7 @@
 			"symbols": ["kWh/kg"],
 			"names": ["kilowatt hour per kilogram"],
 			"aliases": ["kwh/kg", "kwh per kg"],
-			"to_base_factor": "1",
+			"to_base_factor": "3600000",
 			"is_exact": true,
 			"exactness": "exact",
 			"system": "display",
@@ -812,11 +812,11 @@
 			"symbols": ["MJ/L"],
 			"names": ["megajoule per liter"],
 			"aliases": ["mj/l", "mj per l", "mj/litre"],
-			"to_base_factor": "1",
+			"to_base_factor": "1000000000",
 			"is_exact": true,
 			"exactness": "exact",
 			"system": "display",
-			"notes": "Used to display energy-per-volume results (energy density by volume).",
+			"notes": "An energy-per-volume unit used for volume-based heating values. 1 MJ/L = 1,000,000,000 J/m³.",
 			"source_refs": ["spec-conversion-rules"]
 		},
 		{
@@ -825,7 +825,7 @@
 			"symbols": ["kWh/L"],
 			"names": ["kilowatt hour per liter"],
 			"aliases": ["kwh/l", "kwh per l", "kwh/litre"],
-			"to_base_factor": "1",
+			"to_base_factor": "3600000000",
 			"is_exact": true,
 			"exactness": "exact",
 			"system": "display",
@@ -837,7 +837,7 @@
 			"symbols": ["MJ/m³", "MJ/m3"],
 			"names": ["megajoule per cubic meter"],
 			"aliases": ["mj/m3", "mj per m3"],
-			"to_base_factor": "1",
+			"to_base_factor": "1000000",
 			"is_exact": true,
 			"exactness": "exact",
 			"system": "display",
@@ -849,7 +849,7 @@
 			"symbols": ["kWh/m³", "kWh/m3"],
 			"names": ["kilowatt hour per cubic meter"],
 			"aliases": ["kwh/m3", "kwh per m3"],
-			"to_base_factor": "1",
+			"to_base_factor": "3600000",
 			"is_exact": true,
 			"exactness": "exact",
 			"system": "display",
@@ -865,7 +865,7 @@
 			"is_exact": true,
 			"exactness": "exact",
 			"system": "display",
-			"notes": "Used to display emission-intensity results — how much CO₂ is released per kilowatt-hour of energy. This is a CO₂ (not CO₂e) metric.",
+			"notes": "Mass of CO₂ emitted per kilowatt-hour of energy. 1 gCO₂/kWh = 1 kgCO₂/MWh.",
 			"source_refs": ["spec-conversion-rules"]
 		},
 		{
@@ -887,7 +887,7 @@
 			"symbols": ["kgCO2/GJ"],
 			"names": ["kilogram CO2 per gigajoule"],
 			"aliases": ["kgco2/gj", "kg co2/gj"],
-			"to_base_factor": "1",
+			"to_base_factor": "3.6",
 			"is_exact": true,
 			"exactness": "exact",
 			"system": "display",
@@ -899,7 +899,7 @@
 			"symbols": ["kgCO2/L"],
 			"names": ["kilogram CO2 per liter"],
 			"aliases": ["kgco2/l", "kg co2/l"],
-			"to_base_factor": "1",
+			"to_base_factor": "1000",
 			"is_exact": true,
 			"exactness": "exact",
 			"system": "display",
@@ -935,7 +935,7 @@
 			"symbols": ["kgCO2e/L"],
 			"names": ["kilogram CO2e per liter"],
 			"aliases": ["kgco2e/l", "kg co2e/l"],
-			"to_base_factor": "1",
+			"to_base_factor": "1000",
 			"is_exact": true,
 			"exactness": "exact",
 			"system": "display",

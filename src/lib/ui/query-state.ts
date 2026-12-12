@@ -28,7 +28,7 @@ export function readUrlState(
 	const q = url.searchParams.get('q') ?? '';
 	const basisParam = url.searchParams.get('basis');
 	const basis: HeatingBasis = basisParam === 'hhv' ? 'hhv' : 'lhv';
-	const region = url.searchParams.get('region') ?? undefined;
+	const region = url.searchParams.get('region')?.trim();
 	const yearRaw = url.searchParams.get('year');
 	const yearNum = Number(yearRaw);
 	const year =
@@ -36,8 +36,13 @@ export function readUrlState(
 			? yearNum
 			: undefined;
 	// Half-set grid state is meaningless — require both, else neither.
-	if (region === undefined || year === undefined) return { q, basis };
-	if (known && !known.some((k) => k.region === region && k.year === year)) return { q, basis };
+	if (!region || year === undefined) return { q, basis };
+	if (known) {
+		const match = known.find(
+			(k) => k.region.toLowerCase() === region.toLowerCase() && k.year === year
+		);
+		return match ? { q, basis, region: match.region, year } : { q, basis };
+	}
 	return { q, basis, region, year };
 }
 

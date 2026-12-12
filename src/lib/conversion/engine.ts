@@ -42,7 +42,13 @@ import type {
 } from './types';
 import { UnitRegistry } from '#lib/units/registry.js';
 import { FuelRegistry } from '#lib/fuels/registry.js';
-import { convertWithinDimension, toBaseValue } from '#lib/units/exact-conversions.js';
+import {
+	canConvertWithinDimension,
+	convertWithinDimension,
+	ExtendedDecimal,
+	scaleAmount,
+	toBaseValue
+} from '#lib/units/exact-conversions.js';
 import { parseQuery } from './parser';
 import { combineExactness } from './precision';
 import { ResultSetBuilder } from './result-groups';
@@ -71,6 +77,10 @@ import {
 } from './warnings';
 
 Decimal.set({ precision: 40 });
+
+// Keep every digit of a printed engine quantity (up to 256 significant
+// digits) times a tariff from the 200-character query when comparing cents.
+const FormulaDecimal = Decimal.clone({ precision: 512 });
 
 /** A fuel amount's energy on one basis, with the resolved HV and (when the
  *  source records genuine spread) the low–high energy range in joules. */
@@ -158,6 +168,14 @@ export function createConverter(data: DataBundle): Converter {
 			fuel_label: fuel?.names[0],
 			original_input: query.original_input
 		};
+		// A secondary energy or average-power row can also use this duration.
+		const usesTime = unit.dimension === 'power' || unit.dimension === 'energy';
+		if (usesTime && opts.time) {
+			const timeUnit = units.get(opts.time.unit_id);
+			if (timeUnit?.dimension === 'time') {
+				input.duration = `${opts.time.value} ${unitLabel(timeUnit)}`;
+			}
+		}
 		const builder = new ResultSetBuilder(input);
 		for (const note of query.notes ?? []) {
 			builder.addAssumption({ kind: 'parser_note', text: note });
@@ -174,12 +192,24 @@ export function createConverter(data: DataBundle): Converter {
 			switch (unit.dimension) {
 				case 'energy':
 					buildEnergyGroups(builder, query.value, unit, opts);
+					if (opts.time || target?.dimension === 'power') {
+						const output = target?.dimension === 'power' ? target : units.get('kilowatt');
+						if (output) builder.add(averagePower(query.value, unit, output, opts));
+					}
 					if (fuel) buildFuelFromEnergy(builder, query.value, unit, fuel, basis, opts);
 					break;
 				case 'power': {
 					const energy = buildPowerGroups(builder, query.value, unit, opts);
 					if (fuel && energy && energy.raw !== null) {
-						buildFuelFromEnergy(builder, energy.raw, units.get(energy.unit_id)!, fuel, basis, opts);
+						buildFuelFromEnergy(
+							builder,
+							energy.raw,
+							units.get(energy.unit_id)!,
+							fuel,
+							basis,
+							opts,
+							energyFromPowerJ(query.value, unit, opts.time)
+						);
 					}
 					break;
 				}
@@ -199,7 +229,7 @@ export function createConverter(data: DataBundle): Converter {
 				default:
 					// Pseudo-dimensions: show the value in its own group; no bridging.
 					builder.add(
-						simpleResult(query.value, unit, unit, groupForDimension(unit.dimension), unit.exactness)
+						convertResult(query.value, unit, unit, groupForDimension(unit.dimension), opts)
 					);
 			}
 			// An explicitly requested target must always be answered — or told,
@@ -210,7 +240,7 @@ export function createConverter(data: DataBundle): Converter {
 			// Efficiency before price, so a cost can be asked of either the energy
 			// bought or the heat delivered without the two being confused.
 			if (query.efficiency) addDelivered(builder, query.efficiency, unit, opts);
-			if (query.price) addCost(builder, query.price, unit, opts);
+			if (query.price) addCost(builder, query.price, query.value, unit, opts, fuel);
 		} catch (e) {
 			return unsupportedSet(
 				query,
@@ -219,7 +249,7 @@ export function createConverter(data: DataBundle): Converter {
 		}
 
 		const set = builder.build();
-		if (target) highlightTarget(set, target);
+		if (target) highlightTarget(set, target, basis);
 		return set;
 	}
 
@@ -243,6 +273,11 @@ export function createConverter(data: DataBundle): Converter {
 		options: EngineOptions
 	): void {
 		const kwh = units.get('kilowatt_hour');
+		const gap = builder.missingEnergyBasis;
+		if (gap && kwh) {
+			builder.add({ ...gap, category: 'delivered', unit_id: kwh.id, unit_label: unitLabel(kwh) });
+			return;
+		}
 		// Which unit the delivered figure appears in must not depend on bucket
 		// order. Answer in the unit the reader typed when they typed an energy
 		// one; otherwise in kWh, which is how heat and electricity are billed.
@@ -297,9 +332,12 @@ export function createConverter(data: DataBundle): Converter {
 			unit_id: sourceUnit.id,
 			unit_label: unitLabel(sourceUnit),
 			category: 'delivered',
+			basis: source.basis,
+			range: scaledRange(source, efficiency.ratio),
 			exactness,
 			formula: `${source.raw} ${unitLabel(sourceUnit)} × ${efficiency.ratio} (${efficiency.label}) = ${rounded} ${unitLabel(sourceUnit)}`,
 			assumptions: [
+				...source.assumptions,
 				{
 					kind: 'user_input',
 					text: `efficiency: your figure of ${efficiency.label} — this tool ships no efficiency table`
@@ -311,7 +349,7 @@ export function createConverter(data: DataBundle): Converter {
 							{
 								kind: 'representative_value',
 								severity: 'caution',
-								text: `${efficiency.label} is above 100%. That is real for a heat pump, which moves heat rather than making it — but then the figure is a COP, and on a gross calorific value basis a condensing boiler can also read above 100%. Check which one you meant.`
+								text: `${efficiency.label} is above 100%. That is real for a heat pump, which moves heat rather than making it — but then the figure is a COP, and a condensing boiler can also exceed 100% on a net calorific value (LHV/NCV) basis. Check which one you meant.`
 							}
 						]
 					: [],
@@ -344,16 +382,60 @@ export function createConverter(data: DataBundle): Converter {
 	function addCost(
 		builder: ResultSetBuilder,
 		price: Price,
+		value: string,
 		from: Unit,
-		options: EngineOptions
+		options: EngineOptions,
+		fuel?: Fuel
 	): void {
 		const perUnit = units.get(price.per_unit_id);
 		if (!perUnit) return;
 		const label = `${price.currency}/${unitLabel(perUnit)}`;
+		const gap = builder.missingEnergyBasis;
+		if (perUnit.dimension === 'energy' && gap) {
+			builder.add({
+				...gap,
+				category: 'cost',
+				unit_id: CURRENCY_UNIT_ID,
+				unit_label: price.currency
+			});
+			return;
+		}
 		const row =
 			builder.resultFor(price.per_unit_id) ?? bridgeFromExistingRow(builder, perUnit, options);
 
 		if (!row || row.raw === null) {
+			if (
+				from.dimension === 'power' &&
+				!options.time &&
+				(perUnit.dimension === 'energy' || isEmissionMass(perUnit.dimension))
+			) {
+				builder.add({
+					value: null,
+					raw: null,
+					unit_id: CURRENCY_UNIT_ID,
+					unit_label: price.currency,
+					category: 'cost',
+					exactness: 'context_required',
+					missing: ['time'],
+					explanation: `Supply a duration to calculate energy before applying the price per ${unitLabel(perUnit)}.`,
+					assumptions: [],
+					warnings: [],
+					source_refs: []
+				});
+				return;
+			}
+			const emissionGap =
+				(from.dimension === 'energy' || (from.dimension === 'power' && options.time)) &&
+				missingEmissionContext(fuel, perUnit, options);
+			if (emissionGap) {
+				builder.add({
+					...emissionGap,
+					category: 'cost',
+					unit_id: CURRENCY_UNIT_ID,
+					unit_label: price.currency
+				});
+				return;
+			}
 			builder.add({
 				value: null,
 				raw: null,
@@ -373,7 +455,54 @@ export function createConverter(data: DataBundle): Converter {
 			return;
 		}
 
-		const total = new Decimal(row.raw).times(price.amount);
+		// Multiply the rate into the numerator before dividing. E.g. a result
+		// of 7/3600 h is recurring, but 7 × 18/3600 EUR is exactly 3.5 cents.
+		const pricedBase = new ExtendedDecimal(value).times(from.to_base_factor).times(price.amount);
+		const massHeatingValue =
+			fuel && (perUnit.dimension === 'mass' || perUnit.dimension === 'volume')
+				? pickHeatingValue(fuel, options.basis ?? 'lhv', 'per_mass')
+				: undefined;
+		const timeUnit = options.time && units.get(options.time.unit_id);
+		const seconds =
+			options.time && timeUnit?.dimension === 'time'
+				? new ExtendedDecimal(toBaseValue(options.time.value, timeUnit))
+				: undefined;
+		const pricedJoules =
+			from.dimension === 'energy'
+				? pricedBase
+				: from.dimension === 'power' && seconds
+					? pricedBase.times(seconds)
+					: undefined;
+		let total: Decimal;
+		if (canConvertWithinDimension(from, perUnit)) {
+			total = pricedBase.div(perUnit.to_base_factor);
+		} else if (pricedJoules && perUnit.dimension === 'energy') {
+			total = pricedJoules.div(perUnit.to_base_factor);
+		} else if (seconds && from.dimension === 'energy' && perUnit.dimension === 'power') {
+			total = pricedBase.div(seconds.times(perUnit.to_base_factor));
+		} else if (fuel && massHeatingValue && pricedJoules) {
+			// Match buildFuelFromEnergy: when a density connects mass to volume,
+			// carry both denominators into the same division for the tariff.
+			const density = perUnit.dimension === 'volume' ? resolveDensity(fuel) : undefined;
+			if (perUnit.dimension === 'mass' || density) {
+				const joulesPerUnit = new ExtendedDecimal(massHeatingValue.jPerBase)
+					.times(density?.kgPerM3 ?? 1)
+					.times(perUnit.to_base_factor);
+				total = pricedJoules.div(joulesPerUnit);
+			} else {
+				total = new ExtendedDecimal(row.raw).times(price.amount);
+			}
+		} else if (pricedJoules && fuel && isElectricity(fuel) && isEmissionMass(perUnit.dimension)) {
+			// Apply the same grid factor to the rate-weighted numerator. A kWh
+			// denominator otherwise rounds the amount before the tariff cancels it.
+			const weighted = electricityEmissions(fuel, options, pricedJoules.toFixed()).find(
+				(r) => units.get(r.unit_id)?.dimension === perUnit.dimension
+			);
+			if (!weighted?.raw) return;
+			total = new ExtendedDecimal(weighted.raw).div(perUnit.to_base_factor);
+		} else {
+			total = new ExtendedDecimal(row.raw).times(price.amount);
+		}
 		// The BADGE is what a reader scans, and it must not claim a provenance
 		// this number does not have. EXACTNESS_ORDER deliberately ranks a user
 		// assumption ABOVE source_based (the reader's own figure is exact FOR
@@ -382,33 +511,115 @@ export function createConverter(data: DataBundle): Converter {
 		// on a tariff nobody sourced. A number containing the reader's own input is
 		// at best a user assumption, whatever the rest of the chain was; the
 		// underlying quality is named in the explanation instead.
+		// A recurring quantity printed as a finite decimal may fall on the
+		// opposite side of a half-cent. Show the actual subtotal in that case.
+		const roundedTotal = formatMoney(total);
+		const printedProduct = new FormulaDecimal(row.raw).times(price.amount);
+		const formula =
+			formatMoney(printedProduct) === roundedTotal
+				? `${row.raw} ${unitLabel(perUnit)} × ${price.amount} ${label} = ${roundedTotal} ${price.currency}`
+				: `At ${price.amount} ${label} for ~${row.value?.replace(/^~/, '')} ${unitLabel(perUnit)}, the subtotal before rounding is ${total.toFixed()} ${price.currency} → ${roundedTotal} ${price.currency}`;
 		const underlying = row.exactness;
 		const exactness: Exactness = 'user_assumption';
 		builder.add({
 			// Money is read to the cent, so this is rounded for display rather than
 			// shown to the engine's full internal precision.
-			value: `~${formatMoney(total)}`,
+			value: `~${roundedTotal}`,
 			raw: total.toFixed(),
 			unit_id: CURRENCY_UNIT_ID,
 			unit_label: price.currency,
 			category: 'cost',
+			basis: row.basis,
+			scope: row.scope,
+			region: row.region,
+			year: row.year,
+			biogenic: row.biogenic,
+			range: scaledRange(row, price.amount),
 			exactness,
-			formula: `${row.raw} ${unitLabel(perUnit)} × ${price.amount} ${label} = ${formatMoney(total)} ${price.currency}`,
+			formula,
 			assumptions: [
+				...row.assumptions,
 				{
 					kind: 'user_input',
 					text: `price: your figure of ${price.amount} ${label} — this tool carries no tariffs`
 				}
 			],
-			warnings: [],
+			warnings: row.warnings,
 			source_refs: row.source_refs,
-			explanation: `${formatMoney(total)} ${price.currency} at your rate of ${price.amount} ${label}. The rate is yours, not a published figure, so this cost is only as good as it is; the quantity it multiplies is ${underlying.replace(/_/g, ' ')}.`
+			explanation: `${roundedTotal} ${price.currency} at your rate of ${price.amount} ${label}. The rate is yours, not a published figure, so this cost is only as good as it is; the quantity it multiplies is ${underlying.replace(/_/g, ' ')}.${row.category === 'emissions' && row.explanation ? ' ' + row.explanation : ''}`
 		});
+	}
+
+	/** Efficiencies and prices are non-negative. Preserve the source interval and its precision. */
+	function scaledRange(row: ConversionResult, multiplier: string) {
+		if (!row.range) return undefined;
+		const digits = sigFigsFor(row.exactness);
+		return {
+			low: roundToSigFigs(
+				new Decimal(row.range.low).times(multiplier).toFixed(),
+				digits,
+				Decimal.ROUND_FLOOR
+			),
+			high: roundToSigFigs(
+				new Decimal(row.range.high).times(multiplier).toFixed(),
+				digits,
+				Decimal.ROUND_CEIL
+			)
+		};
 	}
 
 	/** Two decimals, the way money is read. */
 	function formatMoney(d: Decimal): string {
 		return d.toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2);
+	}
+
+	/** A grid factor needs a region and year. Combustion may need an energy basis. */
+	function missingEmissionContext(
+		fuel: Fuel | undefined,
+		target: Unit,
+		options: EngineOptions
+	): ConversionResult | undefined {
+		if (!fuel || !isEmissionMass(target.dimension)) return;
+		if (isElectricity(fuel)) {
+			let explanation = `Grid electricity has no single ${unitLabel(target)} figure — it depends on the country/region and the year. Pick one and this becomes answerable.`;
+			const region = options.region?.trim();
+			if (region && options.year !== undefined) {
+				explanation = `No cited ${unitLabel(target)} factor for grid electricity in ${region} ${options.year}. Choose a region and year that publish this metric.`;
+			}
+			return {
+				value: null,
+				raw: null,
+				unit_id: target.id,
+				unit_label: unitLabel(target),
+				category: 'emissions',
+				exactness: 'context_required',
+				explanation,
+				missing: ['region', 'year'],
+				assumptions: [],
+				warnings: [],
+				source_refs: []
+			};
+		}
+		const basis = options.basis ?? 'lhv';
+		const hasMetric = fuel.emission_factor_ids?.some((id) => {
+			const factor = factorsById.get(id);
+			return (
+				factor && (factor.pollutant === 'CO2e') === (target.dimension === 'emission_mass_co2e')
+			);
+		});
+		if (
+			!hasMetric ||
+			pickHeatingValue(fuel, basis, 'per_mass') ||
+			pickHeatingValue(fuel, basis, 'per_volume')
+		)
+			return;
+		return {
+			...notAvailable('emissions', 'heating_value', fuel),
+			basis,
+			unit_id: target.id,
+			unit_label: unitLabel(target),
+			explanation: `The catalog needs a ${basisLabel(basis)} heating value for ${fuel.names[0]} to calculate emissions from this energy.`
+		};
 	}
 
 	/**
@@ -426,9 +637,18 @@ export function createConverter(data: DataBundle): Converter {
 		fuel: Fuel | undefined,
 		options: EngineOptions
 	): void {
+		const gap = builder.missingEnergyBasis;
+		if (target.dimension === 'energy' && gap) {
+			// Keep the available alternate basis visible, but target the missing one.
+			gap.unit_id = target.id;
+			gap.unit_label = unitLabel(target);
+			return;
+		}
 		if (builder.hasValueFor(target.id)) return;
+		// The average-power row also handles a missing or zero duration.
+		if (from.dimension === 'energy' && target.dimension === 'power') return;
 
-		if (target.dimension === from.dimension) {
+		if (canConvertWithinDimension(from, target)) {
 			builder.add(convertResult(value, from, target, primaryGroupFor(target.dimension), options));
 			return;
 		}
@@ -496,6 +716,12 @@ export function createConverter(data: DataBundle): Converter {
 			});
 			return;
 		}
+		const emissionGap =
+			inputDimension === 'energy' && missingEmissionContext(fuel, target, options);
+		if (emissionGap) {
+			builder.add(emissionGap);
+			return;
+		}
 		if (fuel && !isElectricity(fuel) && materialInput && materialTarget) {
 			const materialKind =
 				inputDimension === 'mass' || target.dimension === 'mass' ? 'per_mass' : 'per_volume';
@@ -514,36 +740,6 @@ export function createConverter(data: DataBundle): Converter {
 				exactness: 'context_required',
 				explanation: `Not available: ${fuel.names[0]} needs a ${needsDensity ? 'density' : `${basisLabel(basis)} heating value`} to reach ${unitLabel(target)}.`,
 				missing: [missing],
-				assumptions: [],
-				warnings: [],
-				source_refs: []
-			});
-			return;
-		}
-
-		// Electricity → a GHG mass IS answerable, just not without a region and a
-		// year. Saying "there is no conversion path" would contradict the
-		// context_required row sitting right beside it (§A.2).
-		if (
-			fuel &&
-			isElectricity(fuel) &&
-			isEmissionMass(target.dimension) &&
-			inputDimension === 'energy'
-		) {
-			let explanation = `Grid electricity has no single ${unitLabel(target)} figure — it depends on the country/region and the year. Pick one and this becomes answerable.`;
-			const region = options.region?.trim();
-			if (region && options.year !== undefined) {
-				explanation = `No cited ${unitLabel(target)} factor for grid electricity in ${region} ${options.year}. Choose a region and year that publish this metric.`;
-			}
-			builder.add({
-				value: null,
-				raw: null,
-				unit_id: target.id,
-				unit_label: unitLabel(target),
-				category: 'emissions',
-				exactness: 'context_required',
-				explanation,
-				missing: ['region', 'year'],
 				assumptions: [],
 				warnings: [],
 				source_refs: []
@@ -584,11 +780,16 @@ export function createConverter(data: DataBundle): Converter {
 		const source = builder.findValueInDimension(target.dimension, (id) => units.get(id));
 		if (!source) return undefined;
 		const sourceUnit = units.get(source.unit_id);
-		if (!sourceUnit) return undefined;
+		if (!sourceUnit || !canConvertWithinDimension(sourceUnit, target)) return undefined;
 		const converted = convertWithinDimension(source.raw!, sourceUnit, target);
+		const exactness = combineExactness(source.exactness, target.exactness);
 		return {
 			...source,
-			value: formatValue(converted, source.exactness, { maxExactSigFigs: options.maxSigFigs }),
+			value: formatValue(converted, exactness, { maxExactSigFigs: options.maxSigFigs }),
+			exactness,
+			source_refs: [...new Set([...source.source_refs, ...dedupeSourceRefs(target)])],
+			warnings:
+				target.id === 'boe' ? [...source.warnings, boeConventionWarning()] : source.warnings,
 			raw: converted,
 			unit_id: target.id,
 			unit_label: unitLabel(target),
@@ -603,10 +804,14 @@ export function createConverter(data: DataBundle): Converter {
 
 	/** Flag the requested row, float it to the top of its group, and echo the
 	 *  target on the set so the UI can lead with the answer that was asked for. */
-	function highlightTarget(set: ConversionResultSet, target: Unit): void {
+	function highlightTarget(set: ConversionResultSet, target: Unit, basis: HeatingBasis): void {
 		let resolved = false;
 		for (const group of set.groups) {
-			const idx = group.results.findIndex((r) => r.unit_id === target.id);
+			const idx = group.results.findIndex(
+				(r) =>
+					r.unit_id === target.id &&
+					(target.dimension !== 'energy' || !r.basis || r.basis === basis)
+			);
 			if (idx === -1) continue;
 			const row = group.results[idx];
 			row.is_target = true;
@@ -707,6 +912,73 @@ export function createConverter(data: DataBundle): Converter {
 		return undefined;
 	}
 
+	/** Mean power is energy divided by the explicit elapsed time (§B.3). */
+	function averagePower(
+		value: string,
+		energy: Unit,
+		output: Unit,
+		options: EngineOptions
+	): ConversionResult {
+		const time = options.time;
+		const timeUnit = time && units.get(time.unit_id);
+		const row: ConversionResult = {
+			value: null,
+			raw: null,
+			unit_id: output.id,
+			unit_label: unitLabel(output),
+			category: 'power',
+			exactness: 'context_required',
+			assumptions: [],
+			warnings: [],
+			source_refs: []
+		};
+		if (!time || !timeUnit || timeUnit.dimension !== 'time') {
+			return {
+				...row,
+				missing: ['time'],
+				explanation:
+					'Supply a duration to calculate average power. Average power equals energy divided by elapsed time.'
+			};
+		}
+		const seconds = scaleAmount(toBaseValue(time.value, timeUnit));
+		if (!seconds.isFinite() || !seconds.gt(0)) {
+			return {
+				...row,
+				exactness: 'unsupported',
+				explanation:
+					'Average power needs a duration greater than zero. Edit the duration in the query.'
+			};
+		}
+		const raw = scaleAmount(toBaseValue(value, energy), seconds.toFixed())
+			.div(seconds.times(output.to_base_factor))
+			.toFixed();
+		const exactness = combineExactness(energy.exactness, timeUnit.exactness, output.exactness);
+		const shown = formatValue(raw, exactness, { maxExactSigFigs: options.maxSigFigs });
+		return {
+			...row,
+			raw,
+			value: shown,
+			exactness,
+			formula: step(
+				`${value} ${unitLabel(energy)}`,
+				'÷',
+				`${time.value} ${unitLabel(timeUnit)}`,
+				`${shown} ${unitLabel(output)}`,
+				'average power'
+			),
+			source_refs: dedupeSourceRefs(energy, timeUnit, output)
+		};
+	}
+
+	/** Reuse the original joules for downstream factors, before expressing them in kWh. */
+	function energyFromPowerJ(value: string, power: Unit, time?: Quantity): string | undefined {
+		const timeUnit = time && units.get(time.unit_id);
+		if (!time || timeUnit?.dimension !== 'time') return;
+		return scaleAmount(toBaseValue(value, power), time.value)
+			.times(toBaseValue(time.value, timeUnit))
+			.toFixed();
+	}
+
 	function powerTimesTime(
 		value: string,
 		powerUnit: Unit,
@@ -719,9 +991,8 @@ export function createConverter(data: DataBundle): Converter {
 		if (!timeUnit || timeUnit.dimension !== 'time') return undefined;
 		const outUnit = energyUnit ?? units.get('kilowatt_hour')!;
 		if (outUnit.dimension !== 'energy') return undefined;
-		const watts = new Decimal(toBaseValue(value, powerUnit));
-		const seconds = new Decimal(toBaseValue(time.value, timeUnit));
-		const joules = watts.times(seconds).toFixed();
+		const joules = energyFromPowerJ(value, powerUnit, time);
+		if (joules === undefined) return undefined;
 		const energy = convertWithinDimension(joules, units.get('joule')!, outUnit);
 		// Arithmetic is exact but bounded by the least-exact input (§A.3, §C.7).
 		const exactness = combineExactness(powerUnit.exactness, timeUnit.exactness, outUnit.exactness);
@@ -811,9 +1082,9 @@ export function createConverter(data: DataBundle): Converter {
 			builder.add(
 				massResult(massKg, fuel, dens.assumption, dens.source_refs, [
 					step(
-						`${value} ${unitLabel(unit)} ${fuel.names[0]}`,
+						`${formatValue(volumeM3, 'exact')} m³ ${fuel.names[0]}`,
 						'×',
-						`${dens.assumption.value} ${densUnitLabel(dens.assumption.unit)}`,
+						`${dens.kgPerM3} kg/m³`,
 						`${formatValue(kgToKgDisplay(massKg), 'source_based')} kg`,
 						'density'
 					)
@@ -853,10 +1124,10 @@ export function createConverter(data: DataBundle): Converter {
 			builder.add(
 				volumeResult(volumeM3, fuel, dens.assumption, dens.source_refs, [
 					step(
-						`${value} ${unitLabel(unit)} ${fuel.names[0]}`,
+						`${formatValue(massKg, 'exact')} kg ${fuel.names[0]}`,
 						'÷',
-						`${dens.assumption.value} ${densUnitLabel(dens.assumption.unit)}`,
-						`${formatValue(liters, 'source_based')} L`,
+						`${dens.kgPerM3} kg/m³`,
+						`${formatValue(volumeM3, 'source_based')} m³ = ${formatValue(liters, 'source_based')} L`,
 						'density'
 					)
 				])
@@ -886,10 +1157,11 @@ export function createConverter(data: DataBundle): Converter {
 		unit: Unit,
 		fuel: Fuel,
 		basis: HeatingBasis,
-		options: EngineOptions
+		options: EngineOptions,
+		suppliedJoules?: string
 	): void {
 		applyFuelWarnings(builder, fuel);
-		const energyJ = toBaseValue(value, unit);
+		const energyJ = suppliedJoules ?? toBaseValue(value, unit);
 		const inputEnergy = builder.resultFor(unit.id);
 		const energySourceRefs = inputEnergy?.source_refs ?? unit.source_refs ?? [];
 		const energyExactness = inputEnergy?.exactness ?? unit.exactness;
@@ -924,6 +1196,21 @@ export function createConverter(data: DataBundle): Converter {
 				],
 				massExactness
 			);
+			let massBounds: ConversionResult['range'];
+			if (hvMass.jPerBaseRange) {
+				// Reciprocals reverse the interval for positive amounts.
+				const { low, high } = hvMass.jPerBaseRange;
+				const negative = isNegativeValue(energyJ);
+				const digits = sigFigsFor(massExactness);
+				massBounds = {
+					low: energyToAmountBase(energyJ, negative ? low : high),
+					high: energyToAmountBase(energyJ, negative ? high : low)
+				};
+				mass.range = {
+					low: roundToSigFigs(massBounds.low, digits, Decimal.ROUND_FLOOR),
+					high: roundToSigFigs(massBounds.high, digits, Decimal.ROUND_CEIL)
+				};
+			}
 			builder.add({ ...mass, basis });
 			if (dens) {
 				volumeM3 = massToVolumeM3(massKg, dens.kgPerM3);
@@ -944,6 +1231,14 @@ export function createConverter(data: DataBundle): Converter {
 					],
 					massExactness
 				);
+				if (massBounds) {
+					const digits = sigFigsFor(massExactness);
+					const toLiters = (kg: string) => new Decimal(kg).times(1000).div(dens.kgPerM3).toFixed();
+					volume.range = {
+						low: roundToSigFigs(toLiters(massBounds.low), digits, Decimal.ROUND_FLOOR),
+						high: roundToSigFigs(toLiters(massBounds.high), digits, Decimal.ROUND_CEIL)
+					};
+				}
 				builder.add({
 					...volume,
 					basis,
@@ -1001,7 +1296,7 @@ export function createConverter(data: DataBundle): Converter {
 				builder,
 				fuel,
 				options,
-				{ massKg, volumeM3 },
+				{ massKg, volumeM3, energyJ, energyBasis: basis, inputEnergy },
 				hvMass ? 'per_mass' : 'per_volume'
 			);
 		} else {
@@ -1086,7 +1381,8 @@ export function createConverter(data: DataBundle): Converter {
 				b,
 				stepLabel,
 				options,
-				requestedBasisExists ? b === basis : true
+				requestedBasisExists ? b === basis : true,
+				energyJ.via !== prefer ? resolveDensity(fuel)?.assumption : undefined
 			);
 			basesProduced.add(b);
 		}
@@ -1267,17 +1563,15 @@ export function createConverter(data: DataBundle): Converter {
 		basis: HeatingBasis,
 		label: string,
 		options: EngineOptions,
-		isPrimary: boolean
+		isPrimary: boolean,
+		density?: Assumption
 	): void {
 		const { joules, joulesRange, hv } = energy;
 		// Exactness floor: a tabulated single-source value is source_based; a value
 		// whose OWN source records a wide genuine spread (>25% high/low, e.g.
 		// rank-variable coal) is a representative pick within that spread —
 		// `estimated` per rulebook §A / types.ts (three sig figs + `~`).
-		const wideSpread = hv.jPerBaseRange
-			? new Decimal(hv.jPerBaseRange.high).div(new Decimal(hv.jPerBaseRange.low)).gt('1.25')
-			: false;
-		const exactness = combineExactness(wideSpread ? 'estimated' : 'source_based');
+		const exactness = heatingValueExactness(hv);
 		for (const targetId of ['megajoule', 'kilowatt_hour', 'gigajoule', 'btu']) {
 			const target = units.get(targetId)!;
 			const converted = convertWithinDimension(joules, units.get('joule')!, target);
@@ -1307,7 +1601,7 @@ export function createConverter(data: DataBundle): Converter {
 							)
 						: undefined,
 				basis,
-				assumptions: [a],
+				assumptions: density ? [density, a] : [a],
 				warnings: isPrimary
 					? []
 					: [
@@ -1317,38 +1611,38 @@ export function createConverter(data: DataBundle): Converter {
 								text: `${basisLabel(basis)} figure shown alongside the default.`
 							}
 						],
-				source_refs: hv.source_refs,
+				source_refs: [
+					...new Set([
+						...hv.source_refs,
+						...(density?.source_refs ?? []),
+						...dedupeSourceRefs(target)
+					])
+				],
 				range
 			});
 		}
 	}
 
 	function addEnergyDensity(builder: ResultSetBuilder, fuel: Fuel, basis: HeatingBasis): void {
-		const perMass = pickHeatingValue(fuel, basis, 'per_mass');
-		const perVol = pickHeatingValue(fuel, basis, 'per_volume');
-		if (perMass) {
-			builder.add(
-				densityDisplayResult(
-					perMass.displayValue,
-					perMass.displayUnit,
-					'energy_density',
-					fuel,
-					basis,
-					perMass.source_refs
-				)
-			);
-		}
-		if (perVol) {
-			builder.add(
-				densityDisplayResult(
-					perVol.displayValue,
-					perVol.displayUnit,
-					'energy_density',
-					fuel,
-					basis,
-					perVol.source_refs
-				)
-			);
+		for (const kind of ['per_mass', 'per_volume'] as const) {
+			const hv = pickHeatingValue(fuel, basis, kind);
+			if (!hv) continue;
+			const exactness = heatingValueExactness(hv);
+			const match = units.resolve(hv.displayUnit);
+			builder.add({
+				value: formatValue(hv.displayValue, exactness),
+				raw: hv.displayValue,
+				unit_id: match.kind === 'match' ? match.unit.id : '',
+				unit_label: hv.displayUnit,
+				category: 'energy_density',
+				exactness,
+				range: hv.range,
+				basis,
+				explanation: `${basisLabel(basis)} energy density of ${fuel.names[0]}.`,
+				assumptions: [],
+				warnings: [],
+				source_refs: hv.source_refs
+			});
 		}
 	}
 
@@ -1364,12 +1658,16 @@ export function createConverter(data: DataBundle): Converter {
 			volumeM3?: string;
 			massKg?: string;
 			energyJ?: string;
+			energyBasis?: HeatingBasis;
+			inputEnergy?: ConversionResult;
 			energySourceRefs?: string[];
 		},
 		prefer: 'per_mass' | 'per_volume' = 'per_volume'
 	): void {
 		// Electricity → CO2/CO2e is region_year_specific; default is context_required (§C.6).
 		if (isElectricity(fuel)) {
+			// Mass/volume inputs already explain why no electrical energy is available.
+			if (amount.energyJ === undefined) return;
 			for (const row of electricityEmissions(
 				fuel,
 				options,
@@ -1445,7 +1743,13 @@ export function createConverter(data: DataBundle): Converter {
 	function addFactorEmissions(
 		builder: ResultSetBuilder,
 		fuel: Fuel,
-		amount: { volumeM3?: string; massKg?: string },
+		amount: {
+			volumeM3?: string;
+			massKg?: string;
+			energyJ?: string;
+			energyBasis?: HeatingBasis;
+			inputEnergy?: ConversionResult;
+		},
 		prefer: 'per_mass' | 'per_volume' = 'per_volume'
 	): boolean {
 		let produced = false;
@@ -1464,6 +1768,7 @@ export function createConverter(data: DataBundle): Converter {
 			let pathExactness: Exactness = 'exact';
 			let factorBasis: HeatingBasis | undefined;
 			let amountRow: ConversionResult | undefined;
+			let energyBounds: EnergyForBasis['joulesRange'];
 			const assumptions: Assumption[] = [];
 			if (kind === 'volume') {
 				amountBase = amount.volumeM3;
@@ -1471,6 +1776,12 @@ export function createConverter(data: DataBundle): Converter {
 			} else if (kind === 'mass') {
 				amountBase = amount.massKg;
 				amountRow = builder.resultFor('kilogram');
+			} else if (amount.energyJ !== undefined && amount.energyBasis === (factor.basis ?? 'lhv')) {
+				// A fixed energy input on the factor's own basis needs no round trip
+				// through a heating value. Its uncertainty cancels, too.
+				amountBase = amount.energyJ;
+				amountRow = amount.inputEnergy;
+				factorBasis = amount.energyBasis;
 			} else {
 				const energy = energyForFactor(fuel, factor, amount, prefer);
 				if (energy) {
@@ -1478,6 +1789,9 @@ export function createConverter(data: DataBundle): Converter {
 					pathExactness = heatingValueExactness(energy.hv);
 					factorBasis = energy.hv.basis;
 					amountRow = builder.resultFor(energy.via === 'per_mass' ? 'kilogram' : 'liter');
+					// Deriving mass and then energy on the same basis must not
+					// introduce a spread into a fixed energy input.
+					if (!amountRow?.basis) energyBounds = energy.joulesRange;
 					assumptions.push(hvBasisAssumption(fuel, energy.hv));
 				}
 			}
@@ -1505,6 +1819,18 @@ export function createConverter(data: DataBundle): Converter {
 			}
 			const unitId = isCo2e ? 'kilogram_co2e' : 'kilogram_co2';
 			const massDisplay = kgToKgDisplay(applied.massKg);
+			let range: ConversionResult['range'];
+			if (energyBounds) {
+				const low = applyFactor(factor, energyBounds.low);
+				const high = applyFactor(factor, energyBounds.high);
+				if (low && high) {
+					const digits = sigFigsFor(exactness);
+					range = {
+						low: roundToSigFigs(low.massKg, digits, Decimal.ROUND_FLOOR),
+						high: roundToSigFigs(high.massKg, digits, Decimal.ROUND_CEIL)
+					};
+				}
+			}
 
 			const warnings: Warning[] = [representativeValueWarning()];
 			if (biogenic) warnings.push(biogenicCo2Warning());
@@ -1519,8 +1845,15 @@ export function createConverter(data: DataBundle): Converter {
 				unit_label: applied.displayUnit,
 				category: 'emissions',
 				exactness,
+				range,
 				basis: amountRow?.basis ?? factorBasis,
-				explanation: emissionExplanation(factor, amountRow?.basis, factorBasis),
+				biogenic: biogenic || undefined,
+				scope: factor.scope,
+				region: factor.region,
+				year: factor.year,
+				explanation:
+					emissionExplanation(factor, amountRow?.basis, factorBasis) +
+					(range ? ' · Range varies the heating value at a fixed emission factor.' : ''),
 				formula: step(
 					// The amount in the factor's OWN unit, so the line multiplies out.
 					// It used to read "coking coal amount × 3.16465002 kg_co2e_per_kg"
@@ -1615,6 +1948,9 @@ export function createConverter(data: DataBundle): Converter {
 					unit_label: applied.displayUnit,
 					category: 'emissions',
 					exactness: 'region_year_specific',
+					scope: factor.scope,
+					region: factor.region,
+					year: factor.year,
 					explanation: emissionExplanation(factor),
 					formula: step(
 						// The amount in the factor's own unit, so the line multiplies
@@ -1679,6 +2015,7 @@ export function createConverter(data: DataBundle): Converter {
 			if (factorInputKind(factor) !== 'energy') continue;
 			examples.push({
 				label: `${factor.region} ${factor.year}`,
+				uncertainty: factor.uncertainty,
 				value: factor.value,
 				unit_label: factorUnitLabel(factor.unit),
 				pollutant: POLLUTANT_LABEL[factor.pollutant],
@@ -1771,49 +2108,6 @@ export function createConverter(data: DataBundle): Converter {
 		};
 	}
 
-	function densityDisplayResult(
-		value: string,
-		displayUnit: string,
-		category: ResultGroupKey,
-		fuel: Fuel,
-		basis: HeatingBasis,
-		refs: string[]
-	): ConversionResult {
-		return {
-			value: formatValue(value, 'source_based'),
-			raw: value,
-			unit_id: '',
-			unit_label: displayUnit,
-			category,
-			exactness: 'source_based',
-			explanation: `${basisLabel(basis)} energy density of ${fuel.names[0]}.`,
-			basis,
-			assumptions: [],
-			warnings: [],
-			source_refs: refs
-		};
-	}
-
-	function simpleResult(
-		value: string,
-		from: Unit,
-		to: Unit,
-		category: ResultGroupKey,
-		exactness: Unit['exactness']
-	): ConversionResult {
-		return {
-			value: formatValue(value, exactness),
-			raw: value,
-			unit_id: to.id,
-			unit_label: unitLabel(to),
-			category,
-			exactness,
-			assumptions: [],
-			warnings: [],
-			source_refs: []
-		};
-	}
-
 	function notAvailable(
 		category: ResultGroupKey,
 		missing: 'density' | 'heating_value' | 'emission_factor',
@@ -1852,7 +2146,7 @@ export function createConverter(data: DataBundle): Converter {
 			unit_label: '',
 			category: 'energy',
 			exactness: 'context_required',
-			explanation: `Not available: ${fuel.names[0]} has no ${basisLabel(basis)} value in the data set, so the ${basisLabel(other)} figure above is the only one there is. The two are never derived from each other — the gap depends on the fuel's hydrogen and moisture content.`,
+			explanation: `Not available: ${fuel.names[0]} has no ${basisLabel(basis)} value in the data set, so only the ${basisLabel(other)} figure is available. The two are never derived from each other — the gap depends on the fuel's hydrogen and moisture content.`,
 			missing: ['heating_value'],
 			basis,
 			assumptions: [],
@@ -1955,19 +2249,6 @@ function groupForDimension(dim: Unit['dimension']): ResultGroupKey {
 /** kg value is already in kg for display (helper name documents intent). */
 function kgToKgDisplay(massKg: string): string {
 	return massKg;
-}
-
-function densUnitLabel(unit?: string): string {
-	switch (unit) {
-		case 'kg_per_l':
-			return 'kg/L';
-		case 'kg_per_m3':
-			return 'kg/m³';
-		case 'g_per_cm3':
-			return 'g/cm³';
-		default:
-			return unit ?? '';
-	}
 }
 
 function hvBasisAssumption(

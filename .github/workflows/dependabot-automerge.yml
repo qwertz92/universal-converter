@@ -44,11 +44,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_BASE_SHA: ${{ github.event.workflow_run.pull_requests[0].base.sha }}
           PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
         run: |
           set -euo pipefail
-          if [[ ! "${PR_NUMBER}" =~ ^[0-9]+$ || ! "${RUN_HEAD_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::The completed CI run did not identify one pull request at an immutable head SHA."
+          if [[ ! "${PR_NUMBER}" =~ ^[0-9]+$ || ! "${RUN_HEAD_SHA}" =~ ^[0-9a-f]{40}$ || ! "${RUN_BASE_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::The completed CI run did not identify one pull request with immutable head and base SHAs."
             exit 1
           fi
 
@@ -87,6 +88,14 @@ jobs:
           fi
           if grep -qx 'major' <<<"${levels}"; then
             echo "Pull request ${PR_NUMBER} contains a major update; leaving it for a person."
+            exit 0
+          fi
+
+          # The pull_request run tested the combination of the two revisions.
+          # Do this last because the merge API can only pin the head atomically.
+          current_base="$(gh api "repos/${REPOSITORY}/git/ref/heads/${default_branch}" --jq '.object.sha')"
+          if [[ "${current_base}" != "${RUN_BASE_SHA}" ]]; then
+            echo "Base branch ${default_branch} moved since CI. Leave PR ${PR_NUMBER} open until it is tested against the current base."
             exit 0
           fi
 

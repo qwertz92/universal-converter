@@ -18,6 +18,7 @@
 	import { keyFigures } from '#lib/ui/key-figures.js';
 	import { unitById } from '#lib/ui/engine.js';
 	import { displayUnitLabel } from '#lib/formatting/units.js';
+	import { resultContextLabel, resultCopyValue } from '#lib/ui/result-row.js';
 
 	let {
 		resultSet,
@@ -49,6 +50,7 @@
 		if (!resultSet.target?.resolved) return undefined;
 		return resultSet.groups.flatMap((g) => g.results).find((r) => r.is_target && r.value !== null);
 	});
+	const answerContext = $derived(answer ? resultContextLabel(answer) : '');
 </script>
 
 <div class="space-y-4">
@@ -65,22 +67,36 @@
 				<div class="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-2">
 					<!-- The requested answer is the largest text in the result area: it is
 				     what was asked, and everything below is supporting context. -->
-					<div class="text-lg font-semibold sm:text-xl" style="color:var(--text)">
+					<div
+						class="min-w-0 text-lg font-semibold wrap-anywhere sm:text-xl"
+						style="color:var(--text)"
+					>
 						<span class="uc-num">{input.value}</span>
 						<span style="color:var(--text-muted)">{displayUnitLabel(input.unit_label)}</span>
 						{#if input.fuel_label}<span style="color:var(--accent)"> {input.fuel_label}</span>{/if}
+						{#if input.duration && unitById(input.unit_id)?.dimension !== resultSet.target?.dimension}<span
+								style="color:var(--text-muted)"
+							>
+								over {input.duration}
+							</span>{/if}
 						<span class="mx-1.5" style="color:var(--text-faint)">=</span>
 						<span class="uc-num text-2xl font-bold tracking-tight sm:text-3xl">{answer.value}</span>
 						<span style="color:var(--text-muted)">{displayUnitLabel(answer.unit_label)}</span>
 					</div>
 					<ExactnessBadge exactness={answer.exactness} />
-					<CopyButton text={answer.raw ?? answer.value ?? ''} label="Copy" compact />
+					<CopyButton text={resultCopyValue(answer)} label="Copy" compact />
 				</div>
+				{#if answerContext}
+					<p class="mt-1 text-xs wrap-anywhere" style="color:var(--text-muted)">{answerContext}</p>
+				{/if}
 			{:else}
-				<div class="mt-0.5 text-lg font-semibold" style="color:var(--text)">
+				<div class="mt-0.5 text-lg font-semibold wrap-anywhere" style="color:var(--text)">
 					<span class="uc-num">{input.value}</span>
 					<span style="color:var(--text-muted)">{displayUnitLabel(input.unit_label)}</span>
 					{#if input.fuel_label}<span style="color:var(--accent)"> · {input.fuel_label}</span>{/if}
+					{#if input.duration}<span style="color:var(--text-muted)">
+							over {input.duration}
+						</span>{/if}
 				</div>
 			{/if}
 		</div>
@@ -144,7 +160,7 @@
 				Follow each source back to its primary document — that traceability is the point.
 				<a
 					href={resolve('methodology')}
-					class="hover:text-[var(--accent)]"
+					class="underline underline-offset-2 hover:text-[var(--accent)]"
 					style="color:var(--text-muted)"
 				>
 					How conversions work →

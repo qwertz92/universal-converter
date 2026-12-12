@@ -7,6 +7,7 @@
 	import type { KeyFigure } from '#lib/ui/key-figures.js';
 	import ExactnessBadge from '#lib/components/badges/ExactnessBadge.svelte';
 	import { displayUnitLabel } from '#lib/formatting/units.js';
+	import { resultContextLabel } from '#lib/ui/result-row.js';
 
 	let { figures }: { figures: KeyFigure[] } = $props();
 </script>
@@ -17,8 +18,9 @@
 	</h3>
 	<ul class="grid grid-cols-2 gap-3 sm:grid-cols-4">
 		{#each figures as f (f.label)}
+			{@const context = resultContextLabel(f.row, f.row.category === 'emissions')}
 			<li
-				class="flex flex-col gap-1 rounded-[var(--radius-card)] border px-4 py-3"
+				class="flex min-w-0 flex-col gap-1 rounded-[var(--radius-card)] border px-4 py-3 wrap-anywhere"
 				style="border-color:var(--border);background:var(--surface)"
 			>
 				<span class="text-xs font-medium" style="color:var(--text-muted)">{f.label}</span>
@@ -33,6 +35,9 @@
 						{displayUnitLabel(f.row.unit_label)}
 					</span>
 				</span>
+				{#if context}
+					<span class="text-xs" style="color:var(--text-muted)">{context}</span>
+				{/if}
 				<span><ExactnessBadge exactness={f.row.exactness} size="xs" /></span>
 			</li>
 		{/each}

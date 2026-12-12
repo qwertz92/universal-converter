@@ -11,8 +11,8 @@
 	 * URL state (`?q=`, `?basis=`) keeps conversions shareable in either mode;
 	 * a shared query opens in the guided form when one can express all of it.
 	 */
-	import { tick, untrack } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { onDestroy, tick, untrack } from 'svelte';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { browser } from '$app/env';
@@ -25,6 +25,8 @@
 		Fuel
 	} from '#lib/conversion/types.js';
 	import { engine, allUnits, allFuels, gridIntensityOptions } from '#lib/ui/engine.js';
+	import { appendDurationClause } from '#lib/conversion/parser.js';
+	import { resultContextLabel } from '#lib/ui/result-row.js';
 	import { debounce, searchFuels } from '#lib/ui/search.js';
 	import { buildQueryString, readUrlState, type ConverterUrlState } from '#lib/ui/query-state.js';
 	import { exportFilename, resultSetToCsv, resultSetToJson } from '#lib/ui/export.js';
@@ -65,24 +67,30 @@
 
 	const units = allUnits();
 	const fuels = allFuels();
+	const knownGrid = gridIntensityOptions();
 
 	// ---- state ----------------------------------------------------------------
-	// One-time seed from the URL. Only read searchParams in the browser: during
-	// prerender the page has no request URL and accessing it throws (SSG).
+	// Only read searchParams in the browser. The prerendered page has no request URL.
 	const initial: ConverterUrlState = untrack(() =>
-		syncUrl && browser ? readUrlState(page.url, gridIntensityOptions()) : { q: '', basis: 'lhv' }
+		syncUrl && browser ? readUrlState(page.url, knownGrid) : { q: '', basis: 'lhv' }
 	);
-	// ---- mode -----------------------------------------------------------------
-	// A first visit opens the guided form with a worked example (10 L diesel),
-	// so the page shows what it does before anyone types. A shared ?q= opens in
-	// the form that can say all of it — or in the text mode when none can (an
-	// efficiency, a duration with a target), rather than dropping part of it.
+	const initialPin = untrack(() =>
+		syncUrl && browser ? decodePin(page.url.searchParams.get('pin'), units) : {}
+	);
 	const DEFAULT_TASK = 'fuel';
-	const initialForm: GuidedState | undefined = untrack(() => {
-		if (!initial.q.trim()) return defaultState(DEFAULT_TASK);
-		const parsed = engine().parse(initial.q);
-		return parsed.ok ? stateFromQuery(parsed.query) : undefined;
-	});
+	const example = composeQuery(defaultState(DEFAULT_TASK), units, fuels) ?? '';
+
+	function guidedState(text: string): GuidedState | undefined {
+		const parsed = engine().parse(text);
+		return parsed.ok ? stateFromQuery(parsed.query, units) : undefined;
+	}
+
+	function gridSelection(url: ConverterUrlState): string {
+		return url.region !== undefined && url.year !== undefined ? `${url.region}|${url.year}` : '';
+	}
+
+	const initialText = initial.q.trim() ? initial.q : example;
+	const initialForm = initialPin.from || initialPin.to ? undefined : guidedState(initialText);
 	let mode = $state<'guided' | 'text'>(initialForm ? 'guided' : 'text');
 	let showOptions = $state(false);
 	const uid = $props.id();
@@ -90,19 +98,10 @@
 	let form = $state<GuidedState>(initialForm ?? defaultState(DEFAULT_TASK));
 	const composed = $derived(composeQuery(form, units, fuels));
 
-	let queryText = $state(
-		initial.q || (composeQuery(defaultState(DEFAULT_TASK), units, fuels) ?? '')
-	);
+	let queryText = $state(initialText);
 	let basis = $state<HeatingBasis>(initial.basis);
 	// Grid region/year for electricity (rulebook §C.6), encoded "region|year"; '' = unset.
-	let grid = $state(
-		initial.region !== undefined && initial.year !== undefined
-			? `${initial.region}|${initial.year}`
-			: ''
-	);
-	const initialPin = untrack(() =>
-		syncUrl && browser ? decodePin(page.url.searchParams.get('pin'), units) : {}
-	);
+	let grid = $state(gridSelection(initial));
 
 	/** Decode the `grid` selection into engine options ({} when unset/invalid). */
 	function gridParts(g: string): Pick<EngineOptions, 'region' | 'year'> {
@@ -118,6 +117,7 @@
 	let resultSet = $state<ConversionResultSet | null>(null);
 	let currentHistory = $state<HistoryEntry>();
 	let parseError = $state<ParseError | null>(null);
+	let textEdited = false;
 
 	let fuelPickQuery = $state('');
 
@@ -150,12 +150,7 @@
 	const controlOwner = $derived.by<{ region?: ConversionResult; time?: ConversionResult }>(() => {
 		const rows = resultSet?.groups.flatMap((g) => g.results) ?? [];
 		return {
-			region: rows.find(
-				(r) =>
-					r.category === 'emissions' &&
-					r.exactness === 'context_required' &&
-					r.missing?.includes('region')
-			),
+			region: rows.find((r) => r.exactness === 'context_required' && r.missing?.includes('region')),
 			time: rows.find((r) => r.exactness === 'context_required' && r.missing?.includes('time'))
 		};
 	});
@@ -170,17 +165,19 @@
 	 */
 	function setPin(unitId: string | undefined): void {
 		pin = unitId ? { ...pin, from: unitId } : {};
-		if (queryText.trim()) {
-			runConversion(queryText);
-			pushUrl();
-		}
+		runConversion(queryText);
+		pushUrl();
 	}
 
 	// ---- conversion -----------------------------------------------------------
+	let appliedOptions: { basis: HeatingBasis; grid: string } | undefined;
+
 	function runConversion(text: string): HistoryEntry | undefined {
 		// Any conversion supersedes a keystroke still waiting in the debounce —
 		// otherwise the queued older text would overwrite this result.
 		debouncedRun.cancel();
+		textEdited = false;
+		appliedOptions = { basis, grid };
 		currentHistory = undefined;
 		const trimmed = text.trim();
 		if (trimmed === '') {
@@ -209,7 +206,10 @@
 		return entry;
 	}
 
-	const debouncedRun = debounce((t: string) => runConversion(t), 260);
+	const debouncedRun = debounce((t: string) => {
+		runConversion(t);
+		pushUrl();
+	}, 260);
 
 	// The worked example a first visit opens with is computed during render, on
 	// the server and in the browser alike, so the prerendered page already shows
@@ -221,10 +221,12 @@
 	// ---- guided mode ----------------------------------------------------------
 	/** Re-run after a form edit. Debounced, and it reads the form only when it
 	 *  fires, so it never sees a half-applied input event. */
-	const applyGuided = debounce(() => {
-		// A switch back to text within the debounce must not be overwritten.
+	let formEdited = false;
+	function applyForm(): void {
 		if (mode !== 'guided') return;
 		if (!composed) return; // keep the last answer (dimmed) while a field is incomplete
+		formEdited = false;
+		pin = {};
 		queryText = composed;
 		const entry = runConversion(queryText);
 		pushUrl();
@@ -232,18 +234,17 @@
 		if (entry && composed !== composeQuery(defaultState(form.task), units, fuels)) {
 			rememberSoon(entry);
 		}
-	}, 150);
+	}
+	const applyGuided = debounce(applyForm, 150);
 	const rememberSoon = debounce((entry: HistoryEntry) => remember(entry), 1500);
 
-	// A typed query no form can hold ("100 kWh at 85% efficiency", a half-typed
-	// one) is kept here when switching to the guided mode, which then opens on
-	// its worked example. Until the form is edited, switching back restores the
-	// typed query — the switch alone never loses what was written.
+	// Keep the typed conversion active while showing a form that cannot express it.
 	let heldText = $state<string | undefined>();
 
 	/** A form edit by the reader: what was held is no longer what they want. */
 	function onFormChange(): void {
 		heldText = undefined;
+		formEdited = true;
 		applyGuided();
 	}
 
@@ -263,37 +264,46 @@
 
 	function setMode(next: 'guided' | 'text', focusField = true): void {
 		if (next === mode) return;
+		applyGuided.cancel();
 		if (next === 'text') {
-			if (heldText !== undefined) {
-				queryText = heldText;
-				heldText = undefined;
-				runConversion(queryText);
-				pushUrl();
-			} else if (composed && composed !== queryText) {
-				// An edit still inside applyGuided's debounce: that run now returns
-				// early (mode is text), so convert here or the result lags the field.
-				queryText = composed;
-				runConversion(queryText);
-				pushUrl();
-			}
+			if (formEdited) applyForm();
+			heldText = undefined;
+			formEdited = false;
 			mode = 'text';
 			if (focusField) void tick().then(() => document.getElementById('uc-query')?.focus());
 			return;
 		}
-		const parsed = engine().parse(effectiveQuery(queryText).text);
-		const state = parsed.ok ? stateFromQuery(parsed.query) : undefined;
-		heldText = state || !queryText.trim() ? undefined : queryText;
+		const text = effectiveQuery(queryText).text;
+		const state = guidedState(text);
+		heldText = state || !text ? undefined : text;
 		form = state ?? defaultState(DEFAULT_TASK);
 		mode = 'guided';
-		applyGuided();
+		if (heldText !== undefined) {
+			// Flush a newer typed edit without replacing it with the example below.
+			if (textEdited) {
+				runConversion(queryText);
+				pushUrl();
+			}
+			return;
+		}
+		// In a guided calculation, any units supplied by a text pin are explicit.
+		pin = {};
+		queryText = state ? text : example;
+		runConversion(queryText);
+		pushUrl();
 	}
 
 	/** Open a saved or recent query in whichever mode can show it. */
 	function openQuery(query: string): void {
-		const parsed = engine().parse(query);
-		const state = parsed.ok ? stateFromQuery(parsed.query) : undefined;
-		if (mode === 'guided' && state) form = state;
-		else if (mode === 'guided') mode = 'text';
+		formEdited = false;
+		const state = guidedState(query);
+		if (mode !== 'guided') return;
+		if (state) {
+			form = state;
+			pin = {};
+		} else {
+			mode = 'text';
+		}
 	}
 
 	/** The engine's own parser, for the input field's live interpretation. */
@@ -307,9 +317,25 @@
 	 * component state — keeps it visible, editable and shareable.
 	 */
 	function appendClause(clause: string): void {
-		queryText = `${queryText.trim()} ${clause}`.trim();
-		runConversion(queryText);
+		const text = mode === 'guided' && formEdited ? composed : effectiveQuery(queryText).text;
+		if (!text) return;
+		if (mode === 'guided' && formEdited) pin = {};
+		applyGuided.cancel();
+		rememberSoon.cancel();
+		heldText = undefined;
+		// Materialize the pinned unit before appending: "5 for 24 h" is not a
+		// bare number, so a pin would no longer supply the source unit.
+		const pending = engine().convertText(text, { basis, ...gridParts(grid) });
+		const needsTime =
+			!('error' in pending) &&
+			pending.groups.some((group) =>
+				group.results.some((result) => result.missing?.includes('time'))
+			);
+		queryText = needsTime ? appendDurationClause(text, clause) : text;
+		openQuery(queryText);
+		remember(runConversion(queryText));
 		pushUrl();
+		void revealResults(true);
 	}
 
 	function pushUrl(): void {
@@ -356,6 +382,38 @@
 		});
 	}
 
+	function cancelPending(): void {
+		debouncedRun.cancel();
+		applyGuided.cancel();
+		rememberSoon.cancel();
+	}
+
+	beforeNavigate(({ type }) => {
+		if (type !== 'goto') cancelPending();
+	});
+
+	afterNavigate(({ from, to, type }) => {
+		// The other converter mount initializes from the new URL on route changes.
+		// Converter edits also navigate, but have already applied their state.
+		if (!syncUrl || type === 'goto' || !from || !to || from.url.pathname !== to.url.pathname) {
+			return;
+		}
+		if (from.url.search === to.url.search) return;
+		const state = readUrlState(to.url, knownGrid);
+		queryText = state.q.trim() ? state.q : example;
+		basis = state.basis;
+		grid = gridSelection(state);
+		pin = decodePin(to.url.searchParams.get('pin'), units);
+		const nextForm = pin.from || pin.to ? undefined : guidedState(queryText);
+		mode = nextForm ? 'guided' : 'text';
+		form = nextForm ?? defaultState(DEFAULT_TASK);
+		formEdited = false;
+		heldText = undefined;
+		runConversion(queryText);
+	});
+
+	onDestroy(cancelPending);
+
 	let recent = $state<HistoryEntry[]>([]);
 	let saved = $state<SavedEntry[]>([]);
 	const store = untrack(() => {
@@ -400,17 +458,19 @@
 	 * debounced keystroke, and not at all when the results are already in view.
 	 */
 	let resultsEl = $state<HTMLDivElement | null>(null);
-	async function revealResults(): Promise<void> {
+	async function revealResults(moveFocus = false): Promise<void> {
 		if (!browser) return;
 		await tick();
 		if (!resultsEl) return;
+		if (moveFocus) resultsEl.focus({ preventScroll: true });
 		const top = resultsEl.getBoundingClientRect().top;
-		if (top < window.innerHeight - 160) return;
+		if (top >= 0 && top < window.innerHeight - 160) return;
 		const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 		resultsEl.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
 	}
 
 	function onInput(): void {
+		textEdited = true;
 		debouncedRun(queryText);
 	}
 
@@ -432,16 +492,18 @@
 	 * whole query is replaced, which is what those chips mean.
 	 */
 	function onErrorPick(text: string, replaces?: string): void {
+		cancelPending();
 		heldText = undefined;
 		if (!replaces) {
 			queryText = text;
 		} else {
 			const escaped = replaces.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-			const pattern = new RegExp(`(^|\\s)${escaped}(?=\\s|$)`, 'i');
+			const pattern = new RegExp(`(^|\\s|/)${escaped}(?=\\s|[?]|$)`, 'i');
 			queryText = pattern.test(queryText)
 				? queryText.replace(pattern, `$1${text}`)
 				: `${queryText.replace(/\S+\s*$/, '')}${text}`;
 		}
+		openQuery(queryText);
 		submit();
 	}
 
@@ -484,19 +546,15 @@
 	let settled = $state(false);
 	let booted = false;
 	$effect(() => {
-		const _basis = basis; // track basis changes
-		const _grid = grid; // track grid region/year changes
-		const _pin = `${pin.from ?? ''}>${pin.to ?? ''}`; // track pin changes
-		void _basis;
-		void _grid;
-		void _pin;
+		const activeBasis = basis;
+		const activeGrid = grid;
 		if (!browser) return;
 		untrack(() => {
 			if (!booted) {
 				recent = readRecent(store);
 				saved = readSaved(store);
 			}
-			if (queryText.trim()) {
+			if (!booted || appliedOptions?.basis !== activeBasis || appliedOptions.grid !== activeGrid) {
 				runConversion(queryText);
 				if (booted) pushUrl();
 			}
@@ -516,11 +574,43 @@
 		const rows = resultSet.groups.flatMap((g) => g.results);
 		const answered = rows.filter((r) => r.value !== null).length;
 		const answer = rows.find((r) => r.is_target && r.value !== null);
+		const { value, unit_id, unit_label, fuel_label, duration } = resultSet.input;
+		const sameDimension =
+			units.find((unit) => unit.id === unit_id)?.dimension === resultSet.target?.dimension;
+		const subject = [
+			value,
+			unit_label,
+			fuel_label,
+			duration && !sameDimension && `over ${duration}`
+		]
+			.filter(Boolean)
+			.join(' ');
 		const head = answer
-			? `${resultSet.input.value} ${resultSet.input.unit_label} = ${answer.value} ${answer.unit_label}. `
+			? `${subject} = ${answer.value} ${answer.unit_label}${resultContextLabel(answer) ? ', ' + resultContextLabel(answer) : ''}. `
 			: '';
+		// Announce the outcome of a duration or tariff action, even if a
+		// different target stays constant when the grid selection changes.
+		const highlights =
+			duration || rows.some((r) => r.category === 'cost')
+				? rows
+						.filter(
+							(r) =>
+								r.value !== null &&
+								!r.is_target &&
+								r.unit_id !== unit_id &&
+								(r.category === 'cost' ||
+									r.category === 'emissions' ||
+									(duration &&
+										((r.category === 'energy' && r.unit_id === 'kilowatt_hour') ||
+											(r.category === 'power' && r.unit_id === 'kilowatt'))))
+						)
+						.map(
+							(r) => [r.value, r.unit_label, resultContextLabel(r)].filter(Boolean).join(' ') + '. '
+						)
+						.join('')
+				: '';
 		const warned = resultSet.warnings.length;
-		return `${head}${answered} values in ${resultSet.groups.length} groups${warned ? `, ${warned} warnings` : ''}.`;
+		return `${head}${highlights}${answered} values in ${resultSet.groups.length} groups${warned ? `, ${warned} ${warned === 1 ? 'warning' : 'warnings'}` : ''}.`;
 	});
 
 	// Does the current result set contain a "pick a fuel" context prompt?
@@ -752,6 +842,9 @@
 	     area on every half-typed amount would collapse and re-grow the page. -->
 	<div
 		bind:this={resultsEl}
+		tabindex="-1"
+		role="region"
+		aria-label="Conversion results"
 		class="min-h-[7.5rem] scroll-mt-20 transition-opacity"
 		style={mode === 'guided' && !composed ? 'opacity:0.45' : undefined}
 		aria-busy={mode === 'guided' && !composed}
@@ -759,7 +852,11 @@
 		{#if parseError}
 			<ParseErrorNote error={parseError} onpick={onErrorPick} />
 		{:else if resultSet}
-			<ResultSet {resultSet} contextControl={gridControl} echo={mode === 'text'} />
+			<ResultSet
+				{resultSet}
+				contextControl={gridControl}
+				echo={mode === 'text' || heldText !== undefined}
+			/>
 
 			<!-- Export toolbar: take the whole grouped, sourced result set with you. -->
 			<div class="mt-3 flex flex-wrap items-center gap-2 text-xs" style="color:var(--text-faint)">
