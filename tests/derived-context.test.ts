@@ -182,6 +182,9 @@ it.each([
 });
 
 it.each([
+	['55.18 kW biodiesel for 1000 s at 1.515 EUR/L', '~2.53'],
+	['11041052 W 100% mineral petrol for 1 s at 1.515 EUR/L', '~0.51'],
+	['11041052 J 100% mineral petrol at 1.515 EUR/L', '~0.51'],
 	['400 kW lignite for 1 s at 0.14875 EUR/kg', '~0.01'],
 	['8000 kW lignite for 1 s at 625 EUR/t CO2', '~0.51'],
 	['4 MJ electricity at 1500 EUR/t CO2e', '~0.30'],

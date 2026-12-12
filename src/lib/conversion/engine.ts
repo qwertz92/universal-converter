@@ -455,7 +455,7 @@ export function createConverter(data: DataBundle): Converter {
 		// of 7/3600 h is recurring, but 7 × 18/3600 EUR is exactly 3.5 cents.
 		const pricedBase = new ExtendedDecimal(value).times(from.to_base_factor).times(price.amount);
 		const massHeatingValue =
-			fuel && perUnit.dimension === 'mass'
+			fuel && (perUnit.dimension === 'mass' || perUnit.dimension === 'volume')
 				? pickHeatingValue(fuel, options.basis ?? 'lhv', 'per_mass')
 				: undefined;
 		const timeUnit = options.time && units.get(options.time.unit_id);
@@ -476,10 +476,18 @@ export function createConverter(data: DataBundle): Converter {
 			total = pricedJoules.div(perUnit.to_base_factor);
 		} else if (seconds && from.dimension === 'energy' && perUnit.dimension === 'power') {
 			total = pricedBase.div(seconds.times(perUnit.to_base_factor));
-		} else if (massHeatingValue && pricedJoules) {
-			total = pricedJoules.div(
-				new ExtendedDecimal(massHeatingValue.jPerBase).times(perUnit.to_base_factor)
-			);
+		} else if (fuel && massHeatingValue && pricedJoules) {
+			// Match buildFuelFromEnergy: when a density connects mass to volume,
+			// carry both denominators into the same division for the tariff.
+			const density = perUnit.dimension === 'volume' ? resolveDensity(fuel) : undefined;
+			if (perUnit.dimension === 'mass' || density) {
+				const joulesPerUnit = new ExtendedDecimal(massHeatingValue.jPerBase)
+					.times(density?.kgPerM3 ?? 1)
+					.times(perUnit.to_base_factor);
+				total = pricedJoules.div(joulesPerUnit);
+			} else {
+				total = new ExtendedDecimal(row.raw).times(price.amount);
+			}
 		} else if (pricedJoules && fuel && isElectricity(fuel) && isEmissionMass(perUnit.dimension)) {
 			// Apply the same grid factor to the rate-weighted numerator. A kWh
 			// denominator otherwise rounds the amount before the tariff cancels it.
