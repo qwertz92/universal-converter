@@ -1,8 +1,17 @@
-/**
- * Clipboard helper with a graceful fallback for non-secure contexts. Returns a
- * boolean so callers can flash a "copied" confirmation.
- */
+// The OS clipboard is shared by every copy button on the page.
+let lastAttempt = 0;
 
+export function beginCopy(): () => boolean {
+	const attempt = ++lastAttempt;
+	return () => attempt === lastAttempt;
+}
+
+/** A different conversion may have the same copy text (e.g. 5000 kWh and 5000 MJ). */
+export function cancelPendingCopy(): void {
+	lastAttempt++;
+}
+
+/** Return whether the clipboard or the legacy fallback succeeded. */
 export async function copyText(
 	text: string,
 	stillCurrent: () => boolean = () => true

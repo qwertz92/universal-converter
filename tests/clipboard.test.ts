@@ -1,7 +1,28 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { copyText } from '#lib/ui/clipboard.js';
+import { beginCopy, cancelPendingCopy, copyText } from '#lib/ui/clipboard.js';
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('invalidates a pending copy on a new result even if the number is unchanged', async () => {
+	const querySelector = vi.fn();
+	vi.stubGlobal('document', { querySelector, createElement: () => ({}) });
+	vi.stubGlobal('navigator', {
+		clipboard: { writeText: vi.fn().mockRejectedValue(new Error('blocked')) }
+	});
+	const current = beginCopy();
+	const pending = copyText('5000', current);
+	cancelPendingCopy();
+	expect(await pending).toBe(false);
+	expect(current()).toBe(false);
+	expect(querySelector).not.toHaveBeenCalled();
+});
+
+it('lets only the latest copy fall back', () => {
+	const first = beginCopy();
+	const next = beginCopy();
+	expect(first()).toBe(false);
+	expect(next()).toBe(true);
+});
 
 it.each(['success', 'denied', 'throws'])(
 	'cleans up after a legacy copy that returns %s',

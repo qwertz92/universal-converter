@@ -35,6 +35,7 @@
 		type ConverterUrlState
 	} from '#lib/ui/query-state.js';
 	import { exportFilename, resultSetToCsv, resultSetToJson } from '#lib/ui/export.js';
+	import { cancelPendingCopy } from '#lib/ui/clipboard.js';
 	import {
 		clearRecent,
 		clearSaved,
@@ -179,6 +180,7 @@
 	let appliedOptions: { basis: HeatingBasis; grid: string } | undefined;
 
 	function runConversion(text: string): HistoryEntry | undefined {
+		if (browser) cancelPendingCopy();
 		// Any conversion supersedes a keystroke still waiting in the debounce —
 		// otherwise the queued older text would overwrite this result.
 		debouncedRun.cancel();

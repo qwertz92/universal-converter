@@ -1,8 +1,3 @@
-<script module lang="ts">
-	// The OS clipboard is shared by every copy button on the page.
-	let lastAttempt = 0;
-</script>
-
 <script lang="ts">
 	/**
 	 * Copy-to-clipboard button with a transient "copied" confirmation.
@@ -12,7 +7,7 @@
 	 * because a "Copy" word repeated on every row took room the value needed.
 	 * Both stay comfortably tappable on a phone.
 	 */
-	import { copyText } from '#lib/ui/clipboard.js';
+	import { beginCopy, copyText } from '#lib/ui/clipboard.js';
 	import { onDestroy, tick } from 'svelte';
 
 	let {
@@ -40,12 +35,9 @@
 	async function doCopy(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
 		const button = event.currentTarget;
 		const requested = text;
-		const attempt = ++lastAttempt;
+		const latest = beginCopy();
 		const stillCurrent = () =>
-			attempt === lastAttempt &&
-			button.isConnected &&
-			requested === text &&
-			!button.closest('[inert]');
+			latest() && button.isConnected && requested === text && !button.closest('[inert]');
 		const ok = await copyText(requested, stillCurrent);
 		if (!stillCurrent()) return;
 		clearTimeout(timer);
