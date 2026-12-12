@@ -25,7 +25,7 @@ const EXACTNESS_NOTE =
 	'Every result carries an `exactness` level (exact | standard_definition | source_based | ' +
 	'estimated | region_year_specific | user_assumption | context_required | unsupported) and ' +
 	'non-exact results carry source_refs. Treat `value` as display text; `raw` is the ' +
-	'full-precision decimal string. This API is a draft and may change before 1.0.';
+	'decimal string before display rounding. Repeating decimals use finite working precision. This API is a draft and may change before 1.0.';
 
 /** The body of a 200 response: the result, plus how to read it. */
 export interface ConvertSuccessBody {

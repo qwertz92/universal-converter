@@ -18,7 +18,7 @@ GET /api/convert?q=<free-text query>
 | `q`       | yes      | free text, e.g. `1 L diesel`, `1000 kcal`, `5 kWh to MJ`, `5 kW for 3 h`, `1000 kWh at 0.32 EUR/kWh`, `100 kWh at 3.5 COP` | Same grammar as the website's input: `[number] [unit] [optional fuel] [to <target unit>] [for <duration>] [at <price>] [at <efficiency>]` (see the rulebook §C.9). A price or efficiency is **your** figure — no tariffs or appliance efficiencies are shipped, and no currency is ever converted. They produce `cost` and `delivered` result groups, never more exact than the quantity underneath them. |
 | `basis`   | no       | `lhv` (default) \| `hhv` | Heating-value basis for fuel-energy results (always labeled in the result). |
 | `region` + `year` | no (only together) | e.g. `region=UK&year=2025` | Grid region/year for electricity emissions. Only combinations with a cited factor produce a value; anything else stays `context_required` — nothing is estimated. |
-| `sigfigs` | no       | integer 1–12 (no default) | Caps significant figures for `exact`/`standard_definition` display values. Without it, an exact value that terminates within 25 significant figures is shown in FULL — rounding a number the caller typed while still labeling it exact was a defect, not a feature. Non-exact results keep their exactness-bounded caps either way, and `raw` is always full precision. |
+| `sigfigs` | no       | integer 1–12 (no default) | Caps significant figures for `exact`/`standard_definition` display values. Without it, an exact value that terminates within 25 significant figures is shown in FULL — rounding a number the caller typed while still labeling it exact was a defect, not a feature. Non-exact results keep their exactness-bounded caps either way, and `raw` is unaffected by display rounding. |
 
 Supply each parameter at most once. Region matching ignores surrounding spaces
 and letter case. A region must be non-empty and the year a positive safe integer.
@@ -74,7 +74,7 @@ Each `ConversionResult` carries:
   value (fuel energy, energy density) and on the row saying a basis is missing.
   A fuel query returns both bases where the data has both, so two `MJ` rows
   with different values are expected; `basis` tells them apart.
-- optional `region` and `year` identify the coverage of the emissions factor.
+- optional `scope`, `region` and `year` identify the coverage of the emissions factor.
   `biogenic: true` marks CO₂ reported separately outside the main scopes. Keep
   that qualification when displaying or exporting a requested CO₂ result.
 - `is_target: true` on the single row the query explicitly asked for. That row
@@ -95,7 +95,7 @@ presentation stubs (`value: null`) — API consumers should read the set-level
 	"api_version": "0.6-draft",
 	"error": {
 		"kind": "unknown_unit", // or missing_query | invalid_parameter | ambiguous_unit |
-		// unknown_fuel | no_unit | missing_value | empty_input
+		// unknown_fuel | no_unit | missing_value | empty_input | unsupported_value
 		"message": "…",
 		"suggestions": ["…"], // for unknown_unit
 		"interpretations": [{ "unit_id": "…", "label": "…" }] // for ambiguous_unit
