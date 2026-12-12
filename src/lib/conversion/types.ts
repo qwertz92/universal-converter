@@ -444,6 +444,8 @@ export interface ConversionResultSet {
 		unit_label: string;
 		fuel_id?: string;
 		fuel_label?: string;
+		/** Explicit elapsed time for an answer relating power to energy. */
+		duration?: string;
 		original_input?: string;
 	};
 	/** Echo of an explicitly requested target unit (`5 kWh to MJ`), when given. */

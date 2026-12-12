@@ -162,6 +162,15 @@ export function createConverter(data: DataBundle): Converter {
 			fuel_label: fuel?.names[0],
 			original_input: query.original_input
 		};
+		const usesTime =
+			(unit.dimension === 'power' && target?.dimension !== 'power') ||
+			(unit.dimension === 'energy' && (!target || target.dimension === 'power'));
+		if (usesTime && opts.time) {
+			const timeUnit = units.get(opts.time.unit_id);
+			if (timeUnit?.dimension === 'time') {
+				input.duration = `${opts.time.value} ${unitLabel(timeUnit)}`;
+			}
+		}
 		const builder = new ResultSetBuilder(input);
 		for (const note of query.notes ?? []) {
 			builder.addAssumption({ kind: 'parser_note', text: note });

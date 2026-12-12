@@ -25,6 +25,7 @@
 		Fuel
 	} from '#lib/conversion/types.js';
 	import { engine, allUnits, allFuels, gridIntensityOptions } from '#lib/ui/engine.js';
+	import { resultContextLabel } from '#lib/ui/result-row.js';
 	import { debounce, searchFuels } from '#lib/ui/search.js';
 	import { buildQueryString, readUrlState, type ConverterUrlState } from '#lib/ui/query-state.js';
 	import { exportFilename, resultSetToCsv, resultSetToJson } from '#lib/ui/export.js';
@@ -560,8 +561,12 @@
 		const rows = resultSet.groups.flatMap((g) => g.results);
 		const answered = rows.filter((r) => r.value !== null).length;
 		const answer = rows.find((r) => r.is_target && r.value !== null);
+		const { value, unit_label, fuel_label, duration } = resultSet.input;
+		const subject = [value, unit_label, fuel_label, duration && `over ${duration}`]
+			.filter(Boolean)
+			.join(' ');
 		const head = answer
-			? `${resultSet.input.value} ${resultSet.input.unit_label} = ${answer.value} ${answer.unit_label}. `
+			? `${subject} = ${answer.value} ${answer.unit_label}${resultContextLabel(answer) ? ', ' + resultContextLabel(answer) : ''}. `
 			: '';
 		const warned = resultSet.warnings.length;
 		return `${head}${answered} values in ${resultSet.groups.length} groups${warned ? `, ${warned} warnings` : ''}.`;

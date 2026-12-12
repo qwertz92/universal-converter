@@ -25,7 +25,8 @@ and letter case. A region must be non-empty and the year a positive safe integer
 Invalid or repeated parameters return HTTP 400.
 
 For average power, request e.g. `6 kWh to kW over 3 h`. The duration must
-be positive. Without one the target asks for time. A missing requested heating
+be positive. The input echoes it in `duration` for time-dependent answers.
+Without one the target asks for time. A missing requested heating
 value leaves dependent targets, costs and delivered energy unresolved even
 when a separate figure on the other basis is available.
 

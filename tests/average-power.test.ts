@@ -43,3 +43,12 @@ it('retains conventions and uses an explicit duration ahead of options', () => {
 	expect(result).toMatchObject({ raw: '1', exactness: 'standard_definition', is_target: true });
 	expect(result?.source_refs.length).toBeGreaterThan(0);
 });
+
+it.each(['6 kWh to kW for 3 h', '2 kW to kWh for 3 h'])(
+	'echoes the duration alongside a time-dependent answer for %s',
+	(text) => {
+		const out = getConverter().convertText(text);
+		if ('error' in out) throw new Error(out.error.message);
+		expect(out.input.duration).toBe('3 h');
+	}
+);
