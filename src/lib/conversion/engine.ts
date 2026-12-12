@@ -78,6 +78,10 @@ import {
 
 Decimal.set({ precision: 40 });
 
+// Keep every digit of a printed engine quantity (up to 256 significant
+// digits) times a tariff from the 200-character query when comparing cents.
+const FormulaDecimal = Decimal.clone({ precision: 512 });
+
 /** A fuel amount's energy on one basis, with the resolved HV and (when the
  *  source records genuine spread) the low–high energy range in joules. */
 interface EnergyForBasis {
@@ -510,7 +514,7 @@ export function createConverter(data: DataBundle): Converter {
 		// A recurring quantity printed as a finite decimal may fall on the
 		// opposite side of a half-cent. Show the actual subtotal in that case.
 		const roundedTotal = formatMoney(total);
-		const printedProduct = new ExtendedDecimal(row.raw).times(price.amount);
+		const printedProduct = new FormulaDecimal(row.raw).times(price.amount);
 		const formula =
 			formatMoney(printedProduct) === roundedTotal
 				? `${row.raw} ${unitLabel(perUnit)} × ${price.amount} ${label} = ${roundedTotal} ${price.currency}`

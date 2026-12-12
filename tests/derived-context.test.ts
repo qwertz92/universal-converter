@@ -206,3 +206,8 @@ it('shows the unrounded subtotal when the finite volume would give the wrong cen
 	);
 	expect(cost?.formula).toContain('2.525 EUR → 2.53 EUR');
 });
+
+it('checks every printed digit of a recurring quantity before showing a price equality', () => {
+	const cost = rows('1000000000000000000000003 s at 18 EUR/h').find((r) => r.category === 'cost');
+	expect(cost?.formula).toContain('5000000000000000000000.015 EUR → 5000000000000000000000.02 EUR');
+});
