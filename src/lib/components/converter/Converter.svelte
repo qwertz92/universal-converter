@@ -330,7 +330,8 @@
 			pending.groups.some((group) =>
 				group.results.some((result) => result.missing?.includes('time'))
 			);
-		queryText = needsTime ? `${text} ${clause}` : text;
+		// A question mark ends the whole query, never a unit in the middle.
+		queryText = needsTime ? `${text.trimEnd().replace(/\?+$/, '').trimEnd()} ${clause}` : text;
 		openQuery(queryText);
 		remember(runConversion(queryText));
 		pushUrl();
