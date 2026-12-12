@@ -1018,7 +1018,7 @@ function prepare(input: string) {
 		.trim();
 
 	let wanted: string | undefined;
-	let questionSource: string | undefined;
+	let closingWords = '';
 	let previous: string;
 	do {
 		const ask = text.match(ASK_RE) ?? text.match(ASK_DE_RE);
@@ -1026,8 +1026,10 @@ function prepare(input: string) {
 			// Keep a conversational target apart from the source clauses, so a
 			// price in the source cannot consume it as part of its denominator.
 			if (!QUALITATIVE_TARGET_RE.test(ask[1])) wanted = ask[1];
-			questionSource = ask[2];
-			text = questionSource;
+			// Keep the suffix separately: a result placeholder inside the
+			// measurement may have been normalized away before matching.
+			closingWords = text.slice(text.lastIndexOf(ask[2]) + ask[2].length);
+			text = ask[2];
 			break;
 		}
 		previous = text;
@@ -1045,21 +1047,15 @@ function prepare(input: string) {
 		.replace(/\s+/g, ' ')
 		.trim();
 
-	return { text, wanted, questionSource };
+	return { text, wanted, closingWords };
 }
 
 /** Insert a picked duration into the measurement, before a closing verb or question mark. */
 export function appendDurationClause(input: string, clause: string): string {
 	const query = input.trim().replace(/\s+/g, ' ').replace(/\?+$/, '').trimEnd();
-	const { questionSource } = prepare(query);
-	if (questionSource) {
-		const start = query.lastIndexOf(questionSource);
-		if (start >= 0) {
-			const end = start + questionSource.length;
-			return `${query.slice(0, end)} ${clause}${query.slice(end)}`;
-		}
-	}
-	return `${query} ${clause}`;
+	const { closingWords } = prepare(query);
+	const end = query.length - closingWords.length;
+	return `${query.slice(0, end)} ${clause}${closingWords}`;
 }
 
 /** Reject values whose magnitude is outside the supported decimal range. */

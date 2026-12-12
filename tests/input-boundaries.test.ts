@@ -273,6 +273,8 @@ it.each([
 it.each([
 	'5 kW at 0.32 EUR/kWh?',
 	'how many kWh does 5 kW at 0.32 EUR/kWh produce?',
+	'how much energy does 5 kW to ? kWh at 0.32 EUR/kWh produce?',
+	'how much energy does 5 kW = ? kWh at 0.32 EUR/kWh produce?',
 	'please how many kWh does 5 kW at 0.32 EUR/kWh produce?'
 ])('applies the duration inside the measurement in %s', (question) => {
 	const out = result(appendDurationClause(question, 'for 24 h'));
