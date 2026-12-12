@@ -114,7 +114,8 @@ describe('numeric context', () => {
 		'1 L 10 L diesel',
 		'1 L 1,,2 diesel'
 	])('refuses malformed grouping or an extra amount in "%s"', (query) => {
-		expect(error(query).token).toBeTruthy();
+		const response = error(query);
+		expect('token' in response && response.token).toBeTruthy();
 	});
 
 	it.each(['1e-9000000000000001 kWh', '5 kW for 1e-9000000000000001 h'])(
