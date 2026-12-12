@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { appendDurationClause } from '#lib/conversion/parser.js';
 import { handleConvertRequest } from '#lib/api/convert-endpoint.js';
 
 function request(query: string) {
@@ -267,4 +268,22 @@ it.each([
 	['6 kWh to kW @ 0.3 EUR/kW for 3 h', '6 kWh to kW for 3 h @ 0.3 EUR/kW']
 ])('accepts a duration selected after a price in %s', (prompt, canonical) => {
 	expect(result(prompt).groups).toEqual(result(canonical).groups);
+});
+
+it.each([
+	'5 kW at 0.32 EUR/kWh?',
+	'how many kWh does 5 kW at 0.32 EUR/kWh produce?',
+	'please how many kWh does 5 kW at 0.32 EUR/kWh produce?'
+])('applies the duration inside the measurement in %s', (question) => {
+	const out = result(appendDurationClause(question, 'for 24 h'));
+	expect(out.groups.flatMap((g) => g.results)).toContainEqual(
+		expect.objectContaining({ category: 'cost', raw: '38.4' })
+	);
+});
+
+it('does not misdiagnose a negative duration as a price unit', () => {
+	expect(error('5 kW at 0.32 EUR/kWh for -1 h')).toMatchObject({
+		kind: 'unsupported_value',
+		message: expect.stringContaining('duration cannot be negative')
+	});
 });

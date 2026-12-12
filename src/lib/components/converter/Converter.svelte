@@ -25,6 +25,7 @@
 		Fuel
 	} from '#lib/conversion/types.js';
 	import { engine, allUnits, allFuels, gridIntensityOptions } from '#lib/ui/engine.js';
+	import { appendDurationClause } from '#lib/conversion/parser.js';
 	import { resultContextLabel } from '#lib/ui/result-row.js';
 	import { debounce, searchFuels } from '#lib/ui/search.js';
 	import { buildQueryString, readUrlState, type ConverterUrlState } from '#lib/ui/query-state.js';
@@ -330,8 +331,7 @@
 			pending.groups.some((group) =>
 				group.results.some((result) => result.missing?.includes('time'))
 			);
-		// A question mark ends the whole query, never a unit in the middle.
-		queryText = needsTime ? `${text.trimEnd().replace(/\?+$/, '').trimEnd()} ${clause}` : text;
+		queryText = needsTime ? appendDurationClause(text, clause) : text;
 		openQuery(queryText);
 		remember(runConversion(queryText));
 		pushUrl();
@@ -588,14 +588,16 @@
 		const head = answer
 			? `${subject} = ${answer.value} ${answer.unit_label}${resultContextLabel(answer) ? ', ' + resultContextLabel(answer) : ''}. `
 			: '';
-		// Without a requested target, announce the computed outcome of a
-		// duration or tariff action too, including the applicable grid scope.
+		// Announce the outcome of a duration or tariff action, even if a
+		// different target stays constant when the grid selection changes.
 		const highlights =
-			!answer && (duration || rows.some((r) => r.category === 'cost'))
+			duration || rows.some((r) => r.category === 'cost')
 				? rows
 						.filter(
 							(r) =>
 								r.value !== null &&
+								!r.is_target &&
+								r.unit_id !== unit_id &&
 								(r.category === 'cost' ||
 									r.category === 'emissions' ||
 									(duration &&

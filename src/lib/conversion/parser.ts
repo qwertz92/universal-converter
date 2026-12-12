@@ -359,7 +359,8 @@ export function parseQuery(text: string, units: UnitRegistry, fuels: FuelRegistr
 	// Separate it before resolving the unit after the slash.
 	if (words.some((word) => PRICE_WORDS.has(word.toLowerCase()))) {
 		const trailing = peelDuration(words, units);
-		if (trailing && 'time' in trailing) {
+		if (trailing && 'error' in trailing) return err(trailing.error);
+		if (trailing) {
 			words = trailing.rest;
 			time = trailing.time;
 			durationOperator = trailing.operator;
@@ -1017,6 +1018,7 @@ function prepare(input: string) {
 		.trim();
 
 	let wanted: string | undefined;
+	let questionSource: string | undefined;
 	let previous: string;
 	do {
 		const ask = text.match(ASK_RE) ?? text.match(ASK_DE_RE);
@@ -1024,7 +1026,8 @@ function prepare(input: string) {
 			// Keep a conversational target apart from the source clauses, so a
 			// price in the source cannot consume it as part of its denominator.
 			if (!QUALITATIVE_TARGET_RE.test(ask[1])) wanted = ask[1];
-			text = ask[2];
+			questionSource = ask[2];
+			text = questionSource;
 			break;
 		}
 		previous = text;
@@ -1042,7 +1045,21 @@ function prepare(input: string) {
 		.replace(/\s+/g, ' ')
 		.trim();
 
-	return { text, wanted };
+	return { text, wanted, questionSource };
+}
+
+/** Insert a picked duration into the measurement, before a closing verb or question mark. */
+export function appendDurationClause(input: string, clause: string): string {
+	const query = input.trim().replace(/\s+/g, ' ').replace(/\?+$/, '').trimEnd();
+	const { questionSource } = prepare(query);
+	if (questionSource) {
+		const start = query.lastIndexOf(questionSource);
+		if (start >= 0) {
+			const end = start + questionSource.length;
+			return `${query.slice(0, end)} ${clause}${query.slice(end)}`;
+		}
+	}
+	return `${query} ${clause}`;
 }
 
 /** Reject values whose magnitude is outside the supported decimal range. */
