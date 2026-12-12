@@ -4,28 +4,30 @@
  */
 
 export async function copyText(text: string): Promise<boolean> {
-	if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-		try {
+	try {
+		if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
 			await navigator.clipboard.writeText(text);
 			return true;
-		} catch {
-			/* fall through to legacy path */
 		}
+	} catch {
+		/* fall through to legacy path */
 	}
 	// Legacy fallback (older browsers / http): a hidden textarea + execCommand.
 	if (typeof document === 'undefined') return false;
+	const previous = document.querySelector<HTMLElement>(':focus');
+	const ta = document.createElement('textarea');
 	try {
-		const ta = document.createElement('textarea');
 		ta.value = text;
 		ta.setAttribute('readonly', '');
-		ta.style.position = 'absolute';
+		ta.style.position = 'fixed';
 		ta.style.left = '-9999px';
 		document.body.appendChild(ta);
 		ta.select();
-		const ok = document.execCommand('copy');
-		document.body.removeChild(ta);
-		return ok;
+		return document.execCommand('copy');
 	} catch {
 		return false;
+	} finally {
+		ta.remove();
+		previous?.focus({ preventScroll: true });
 	}
 }
